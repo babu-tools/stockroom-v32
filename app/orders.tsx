@@ -1,0 +1,212 @@
+import {useState} from "react";
+import {ArrowRight, Check, Copy, Mail, Minus, Plus, ShoppingCart, Trash2} from "lucide-react";
+import {toast} from "sonner";
+import {type Line,type State,type Item,type Schedule, candidates, ordered, supplierName, quantity, jstDate,DAY,split,validWindow} from "../lib/domain.ts";
+import {orderMessage} from "../lib/orders.ts";
+import {forgetInput, readInput, rememberInput} from "../lib/pending-input.ts";
+import {CheckField, type Props, Modal, Heading, Buttons, Confirm, Empty, matches, amount, names, QuantityDialog, queryMatch, shortDate} from "./ui";
+
+export function DatePicker({value,change,disabled=false,revision}:{value:Schedule;change:(s:Schedule)=>void;disabled?:boolean;revision?:number}) {
+  const [cached]=useState(()=>{
+    const v=readInput(revision);
+    return v?.type==="time"&&v.date===value.date?v:null;
+  });
+  const [clock,setClock]=useState(!!cached);
+  const [start,setStart]=useState(cached?.start??value.start??"");
+  const [end,setEnd]=useState(cached?.end??value.end??"");
+  function editTime(a:string,b:string){
+    setStart(a);setEnd(b);
+    if(revision!==undefined&&value.date)rememberInput(revision,{type:"time",date:value.date,start:a,end:b});
+  }
+  function closeTime(){
+    if(revision!==undefined)forgetInput();
+    setClock(false);
+  }
+  const today=jstDate(),tomorrow=jstDate(Date.now()+DAY);
+  return <div className="when">
+    <div className="pair"><strong>お届け予定日</strong><button type="button" className="link" disabled={disabled} onClick={()=>{setStart(value.start||"");setEnd(value.end||"");setClock(true)}}>{value.start?value.start+"〜"+value.end:"時間帯を指定"}</button></div>
+    <div className="calendar">
+      {[today,tomorrow].map((d,i)=><button type="button" className="chip" key={d} disabled={disabled} aria-pressed={value.date===d} onClick={()=>change({...value,date:d})}>{i?"明日":"今日"}</button>)}
+      <input type="date" aria-label="お届け予定日" min={today} value={value.date||""} disabled={disabled} onChange={e=>{if(e.target.value>=today)change({...value,date:e.target.value})}}/>
+    </div>
+    {value.date&&value.date<today&&<p className="warning">日付が過ぎています。新しい予定日を指定してください。</p>}
+    {clock&&<Modal title="お届けの時間帯" onClose={closeTime}>
+      <div className="grid2">
+        <label className="field">開始<input type="time" value={start} onChange={e=>editTime(e.target.value,end)}/></label>
+        <label className="field">終了<input type="time" value={end} onChange={e=>editTime(start,e.target.value)}/></label>
+      </div>
+      <div className="choices">{["09:00","10:00","12:00","14:00","16:00","18:00","20:00"].map(t=>{
+        const finish=String(Number(t.slice(0,2))+2).padStart(2,"0")+":00";
+        return <button className="chip" key={t} type="button" aria-pressed={t===start&&finish===end} onClick={()=>editTime(t,finish)}>{t}〜{finish}</button>
+      })}</div>
+      <div className="buttons"><button type="button" className="secondary" onClick={()=>{change({...value,start:null,end:null});closeTime()}}>指定なし</button>
+        <button type="button" className="primary" disabled={!start||!end||end<=start} onClick={()=>{change({...value,start,end});closeTime()}}>設定する</button></div>
+    </Modal>}
+  </div>
+}
+
+export function CandidateList({rows,add,busy,data}: {rows:Item[];add:(ids:number[])=>void;busy:boolean;data:State}) {
+  return <section className="panel">
+    <Heading title="発注候補" count={rows.length}>
+      {rows.length>1&&<button className="secondary" disabled={busy} onClick={()=>add(rows.map(i=>i.id))}><Plus size={15}/>まとめて追加</button>}
+    </Heading>
+    {rows.length===0&&<Empty>発注基準を下回っている未発注の品目はありません。</Empty>}
+    {rows.map(i=><div key={i.id} className="row candidate">
+      <div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(data,i.supplier_id)}</div>
+        <div className="sub">在庫 {amount(i)} · 基準 {i.reorder_line_units}{i.unit_name}未満</div></div>
+      <span className="tag">{amount(i,i.fixed_order_cases*i.units_per_case)}</span>
+      <button className="secondary" disabled={busy} aria-label={i.name+"を発注リストに追加"} onClick={()=>add([i.id])}><Plus size={16}/>追加</button>
+    </div>)}
+  </section>;
+}
+function Address({data,save,busy,close}:Props & {close:()=>void}){
+  const [email,set]=useState(data.recipient);
+  const [rev]=useState(data.revision);
+  return <Modal title="メールの送信先" detail="自分で注文する場合は登録不要です。" onClose={close} locked={busy}>
+    <form onSubmit={async e=>{e.preventDefault();if(await save({action:"recipient",email},"送信先を保存しました。",rev))close()}}>
+      <label className="field">発注担当者のメールアドレス<input type="email" required maxLength={200} value={email} onChange={e=>set(e.target.value)}/></label>
+      <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy}>保存する</button></Buttons>
+    </form>
+  </Modal>
+}
+
+type Review={state:State; lines:Line[]; channel:"mail"|"self"; schedule:Schedule};
+function ReviewOrder({review,save,busy,close,done}: Props & {review:Review;close:()=>void;done:()=>void}){
+  const {state,lines,channel,schedule}=review;
+  const [opened,setOpened]=useState(false);
+  const {subject,body,url}=orderMessage(state,lines);
+  const self=channel==="self";
+  const submit=async()=>{
+    const ok=await save({action:"order",channel,ids:lines.map(l=>l.id),schedule},"到着待ちに移しました。",state.revision);
+    if(ok)done();
+  };
+  return <Modal title={self?"注文した内容を確認":"発注依頼を確認"} onClose={close} locked={busy} wide
+    detail={self?"イオンなどで実際に注文した品目を記録します。この操作で購入や決済は行いません。":"送信先　"+state.recipient}>
+    {self?<><div className="note"><strong>{shortDate(schedule.date!)}　{schedule.start?schedule.start+"〜"+schedule.end:"時間指定なし"}</strong></div>
+      {lines.map(l=>{
+        const i=state.items.find(i=>i.id===l.item_id)!;
+        return <div key={l.id} className="row compact"><div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(state,i.supplier_id)} ・ 1ケース {i.units_per_case}{i.unit_name}</div></div><b>{amount(i,ordered(l))}</b></div>
+      })}<p className="fine">在庫は受取時に反映します。</p></>:
+      <>
+        <div className="note"><strong>{subject}</strong><pre>{body}</pre></div>
+        <div className="inline wrap">
+          <button className="secondary" onClick={async()=>{
+            try{await navigator.clipboard.writeText(subject+"\n\n"+body);setOpened(true);toast.success("内容をコピーしました。")}
+            catch {toast.error("コピーできません。本文を選択してコピーしてください。")}
+          }}><Copy size={16}/>コピー</button>
+          <a className="secondary" href={url} onClick={()=>setOpened(true)}><Mail size={16}/>メールアプリを開く</a>
+        </div>
+        <p className="fine">メールを実際に送った後で送信済みにしてください。送信だけでは在庫は変わりません。</p>
+      </>}
+    <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy||(!self&&!opened)} onClick={submit}><Check size={17}/>{lines.length}品目を{self?"注文済み":"送信済み"}にする</button></Buttons>
+  </Modal>;
+}
+export function Orders(props:Props){
+  const {data,save,busy,filter,go}=props;
+  const items=new Map(data.items.map(i=>[i.id,i]));
+  const drafts=data.lines.filter(l=>l.status==="draft");
+  const visible=drafts.filter(l=>matches(filter,items.get(l.item_id)!.supplier_id));
+  const selected=visible.filter(l=>l.selected);
+  const stale=selected.filter(l=>l.units_per_case!==items.get(l.item_id)!.units_per_case);
+  const [q,setQ]=useState("");
+  const [manual,pick]=useState("");
+  const [address,setAddress]=useState(false);
+  const [review,setReview]=useState<Review|null>(null);
+  const [edit,setEdit]=useState<{l:Line;rev:number;remove?:boolean;restored?:{cases:number;loose:number}}|null>(()=>{
+    const pending=readInput(data.revision);
+    if(pending?.type!=="quantity")return null;
+    const l=visible.find(row=>row.id===pending.id);
+    return l?{l,rev:data.revision,restored:{cases:pending.cases??NaN,loose:pending.loose??NaN}}:null;
+  });
+  const rows=candidates(data).filter(i=>matches(filter,i.supplier_id)).sort(names);
+  const available=data.items.filter(i=>i.active && matches(filter,i.supplier_id) &&
+    !data.lines.some(l=>l.item_id===i.id&&(l.status==="draft"||i.kind==="warehouse"&&l.status==="sent"))).sort(names);
+  const matching=visible.filter(l=>{
+    const i=items.get(l.item_id)!;
+    return queryMatch(q,i.name,supplierName(data,i.supplier_id));
+  });
+  const schedule:Schedule={...data.schedule,date:data.schedule.date??jstDate(Date.now()+DAY)};
+  const groups=new Map<number|null,Line[]>();
+  for (const l of matching) {
+    const id=items.get(l.item_id)!.supplier_id;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id)!.push(l);
+  }
+  const blocked=busy || !selected.length || stale.length>0;
+  function confirm(channel:Review["channel"]){
+    if (channel==="mail" && !data.recipient) {setAddress(true);return}
+    setReview({state:data,lines:selected,channel,schedule});
+  }
+  async function add(ids:number[],onlyCandidates=false) {
+    if(await save({action:"add",ids,onlyCandidates},ids.length+"品目を発注リストに追加しました。")){
+      setQ("");pick("");
+      window.scrollTo({top:0,behavior:"instant"});
+    }
+  }
+  const all=matching.every(l=>l.selected);
+  const hidden=selected.length-matching.filter(l=>l.selected).length;
+  return <>
+    <section className="panel">
+      <Heading title="今回の買い物" count={visible.length}>
+        {!!matching.length&&<button className="link" disabled={busy}
+          onClick={()=>save({action:"select",ids:matching.map(l=>l.id),selected:!all})}>{q?"表示中を":"すべて"}{all?"解除":"選択"}</button>}
+      </Heading>
+      {visible.length===0?<Empty>発注候補や手動追加から、買う品目を選んでください。</Empty>:
+       <>
+        <div className="panel-search"><input type="search" aria-label="発注リストを検索" placeholder="品目名・発注元で検索" value={q} onChange={e=>setQ(e.target.value)}/></div>
+        {hidden>0&&<p className="warning padded">検索で隠れている選択済みの{hidden}品目も含みます。<button className="link" onClick={()=>setQ("")}>全件表示</button></p>}
+        {!matching.length&&<Empty>検索に一致する品目がありません。</Empty>}
+        {[...groups.entries()].sort(([a],[b])=>supplierName(data,a).localeCompare(supplierName(data,b),"ja")).map(([id,lines])=>
+          <div key={String(id)}>
+            <div className="group-title">{supplierName(data,id)}<small>{lines.filter(l=>l.selected).length} / {lines.length} 品目</small></div>
+            {lines.map(l=>{
+              const i=items.get(l.item_id)!;
+              const change=(delta:number)=>save({action:"quantity",id:l.id,cases:l.cases+delta,loose:l.loose});
+              return <div className={"row draft"+(l.selected?"":" unchecked")} key={l.id}>
+                <CheckField label={i.name+"を注文対象にする"} value={l.selected} disabled={busy} change={v=>save({action:"select",ids:[l.id],selected:v})}/>
+                <div className="grow"><strong>{i.name}</strong><div className="sub">1ケース {l.units_per_case}{i.unit_name} · {i.kind==="warehouse"?"在庫 "+amount(i):"店舗のみ"}</div></div>
+                <div className="stepper">
+                  <button aria-label={i.name+"を1ケース減らす"} disabled={busy||l.cases===(l.loose?0:1)} onClick={()=>change(-1)}><Minus size={16}/></button>
+                  <button className="edit-qty" aria-label={i.name+"の数量を編集"} onClick={()=>setEdit({l,rev:data.revision})}>{quantity(ordered(l),l.units_per_case,i.unit_name)}</button>
+                  <button aria-label={i.name+"を1ケース増やす"} disabled={busy||l.cases>=10000} onClick={()=>change(1)}><Plus size={16}/></button>
+                </div>
+                <button className="icon" aria-label={i.name+"をリストから外す"} disabled={busy} onClick={()=>setEdit({l,rev:data.revision,remove:true})}><Trash2 size={16}/></button>
+              </div>
+            })}
+          </div>)}
+        <div className="padded order-options">
+          <p className="fine">数量をタップするとバラでも指定できます。チェックを外した品目はリストに残ります。</p>
+          {stale.length>0&&<p className="warning">入数が変わりました。品目設定で保存し直してください。{stale.map(l=>items.get(l.item_id)?.name).join("、")}</p>}
+          <DatePicker disabled={busy} revision={data.revision} value={schedule} change={s=>save({action:"schedule",schedule:s})}/>
+          <button className="primary stretch" disabled={blocked||!schedule.date||schedule.date<jstDate()||!validWindow(schedule)} onClick={()=>confirm("self")}>
+            <ShoppingCart size={18}/>{selected.length}品目を注文済みにする<ArrowRight size={17}/>
+          </button>
+          <button className="secondary stretch" disabled={blocked} onClick={()=>confirm("mail")}><Mail size={17}/>メールで発注依頼する</button>
+        </div>
+       </>}
+      <div className="pair panel-foot"><span className="sub">メール送信先　{data.recipient||"未設定"}</span><button className="link" onClick={()=>setAddress(true)}>送信先を設定</button></div>
+    </section>
+    <CandidateList data={data} rows={rows} busy={busy} add={ids=>add(ids,true)}/>
+    <section className="panel">
+      <Heading title="手動で品目を追加"/>
+      <div className="inline padded">
+        <select value={manual} aria-label="手動で品目を選択" onChange={e=>pick(e.target.value)}>
+          <option value="">品目を選択</option>
+          {available.map(i=><option key={i.id} value={i.id}>{i.name}（{supplierName(data,i.supplier_id)}）</option>)}
+        </select>
+        <button className="secondary" disabled={busy||!available.some(i=>String(i.id)===manual)} onClick={()=>add([Number(manual)])}><Plus size={15}/>追加</button>
+      </div>
+    </section>
+    {address&&<Address {...props} close={()=>setAddress(false)}/>}
+    {review&&<ReviewOrder {...props} review={review} close={()=>setReview(null)} done={()=>{setReview(null);go("到着待ち")}}/>}
+    {edit&&(edit.remove?
+      <Confirm title="発注リストから外しますか？" busy={busy} danger cancel={()=>setEdit(null)} yes="リストから外す" onConfirm={async()=>{
+        if(await save({action:"remove",id:edit.l.id},"リストから外しました。",edit.rev))setEdit(null)
+      }}><p>{items.get(edit.l.item_id)?.name}を外します。基準を下回る倉庫品は発注候補に戻ります。</p></Confirm>:
+      <QuantityDialog title="注文数を変更" submit="変更を保存" name={items.get(edit.l.item_id)?.name||""} per={edit.l.units_per_case}
+        unit={items.get(edit.l.item_id)?.unit_name||"個"} max={10001*edit.l.units_per_case-1} initial={ordered(edit.l)}
+        save={units=>save({action:"quantity",id:edit.l.id,...split(units,edit.l.units_per_case)},"注文数を変更しました。",edit.rev)}
+        restored={edit.restored} remember={q=>rememberInput(edit.rev,{type:"quantity",id:edit.l.id,...q})}
+        close={()=>{forgetInput();setEdit(null)}} busy={busy}/>)}
+  </>;
+}

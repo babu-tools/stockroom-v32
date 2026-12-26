@@ -1,0 +1,16 @@
+{
+  "name": "STOCKROOM v32 店舗在庫・発注管理",
+  "short_name": "STOCKROOM 32",
+  "lang": "ja",
+  "id": "/stockroom-v32/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#11283e",
+  "icons": [
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

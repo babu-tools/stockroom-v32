@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 216" fill="none">
+  <defs>
+    <linearGradient id="bg" x1=".1" y1="0" x2=".9" y2="1"><stop stop-color="#d9eefd"/><stop offset="1" stop-color="#eaf5ff"/></linearGradient>
+    <linearGradient id="blue" x2=".8" y2="1"><stop stop-color="#509fe3"/><stop offset="1" stop-color="#166ab5"/></linearGradient>
+    <g id="carton"><path fill="#dcefff" d="m0 15 8-12h21l7 12v49H0Z"/><path d="M8 3h21" stroke="#125084" stroke-width="6"/><path fill="#fff" d="M0 15h26v49H0z"/><path fill="#bdddf7" d="M26 15h10v49H26zM22 3h7l7 12H26Z"/><path fill="#287ccc" d="M0 37q6-13 15-7t11 1v26H0z"/><circle cx="12" cy="42" r="6" fill="#fff"/></g>
+    <g id="tin"><rect width="28" height="38" y="0" fill="#ffe5ab" rx="3"/><path d="M0 3h28M0 34h28" stroke="#f2ae39" stroke-width="5"/><path d="M15 11q9 4 2 14t-2-14" fill="#da8230"/><path d="M10 15q-7 7 0 10" stroke="#dc9439" stroke-width="3"/></g>
+  </defs>
+  <path d="M31 143Q13 73 79 39t141 2q96 19 62 106t-142 48Q45 200 31 143" fill="url(#bg)"/>
+  <ellipse cx="161" cy="192" rx="128" ry="8" fill="#bdddf3" opacity=".65"/>
+  <rect x="60" y="32" width="204" height="160" rx="6" fill="#3d6f9e"/>
+  <path fill="#aacfea" d="M70 42h184v141H70z"/><path fill="#82afd4" d="M70 42h184v6H70zM70 109h184v8H70z"/>
+  <rect x="54" y="103" width="216" height="9" rx="3" fill="#255587"/>
+  <path d="M79 59h75v44H79Z" fill="#ffe6b4"/><path d="M128 59h26v44h-26Z" fill="#e9ad53"/><path d="M99 59h9v16h-9Z" fill="#f8c575"/>
+  <rect x="87" y="83" width="17" height="12" rx="2" fill="#fff"/>
+  <path d="M91 87h9m-9 3h6" stroke="#f0ae46" stroke-width="1.5"/>
+  <use href="#tin" x="168" y="65"/><use href="#tin" x="200" y="65"/>
+  <g transform="translate(80 127) scale(.87)"><use href="#carton"/><use href="#carton" x="41"/><use href="#carton" x="82"/></g>
+  <path d="M185 129h61v54h-61Z" fill="#448fd1"/><path d="M223 129h23v54h-23Z" fill="#2468a6"/>
+  <path d="M197 129h12v19h-12Z" fill="#cbe9ff"/>
+  <rect x="54" y="181" width="216" height="10" rx="4" fill="#255587"/>
+  <g transform="translate(212 96) rotate(9)">
+    <rect width="75" height="97" rx="8" fill="url(#blue)"/>
+    <rect x="7" y="11" width="61" height="77" rx="4" fill="#fff"/>
+    <rect x="20" y="-5" width="35" height="21" rx="5" fill="#113e67"/>
+    <path d="M16 32l4 4 8-9M16 51l4 4 8-9M16 70l4 4 8-9" stroke="#198f81" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M36 32h21M36 51h21M36 70h15" stroke="#96bfdf" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

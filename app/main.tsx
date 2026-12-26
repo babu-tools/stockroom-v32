@@ -1,0 +1,119 @@
+import {useState} from "react";
+import {createRoot} from "react-dom/client";
+import {flushSync} from "react-dom";
+import { Boxes, CircleHelp, ClipboardList, DatabaseBackup, HardDrive, LayoutGrid, Settings2, Truck, Warehouse } from "lucide-react";
+import {Toaster} from "sonner";
+import {type Page, type Props, Modal} from "./ui";
+import {Products, Suppliers} from "./products";
+import {Orders} from "./orders";
+import {Deliveries} from "./deliveries";
+import {Home} from "./home";
+import {PrintReport} from "./print-report";
+import {DataTools} from "./data";
+import {backupDue} from "../lib/backup.ts";
+import {storageKey} from "../lib/namespace.ts";
+import {useDevice} from "./device";
+import "./styles.css";
+
+const pages=[
+  {name:"ホーム",icon:LayoutGrid,kicker:"OVERVIEW",heading:"今日の在庫と発注"},
+  {name:"発注リスト",icon:ClipboardList,kicker:"ORDERS",heading:"発注リスト"},
+  {name:"到着待ち",icon:Truck,kicker:"DELIVERIES",heading:"到着待ち"},
+  {name:"倉庫在庫",icon:Warehouse,kicker:"WAREHOUSE",heading:"倉庫在庫"},
+  {name:"品目設定",icon:Settings2,kicker:"PRODUCTS",heading:"品目設定"},
+] as const;
+const pageKey=storageKey("stockroom-page"), supplierKey=storageKey("stockroom-supplier");
+function startPage():Page {
+  try{return pages.find(p=>p.name===sessionStorage.getItem(pageKey))?.name??"ホーム"}catch{return "ホーム"}
+}
+function startFilter(){
+  try{return sessionStorage.getItem(supplierKey)||"all"}catch{return "all"}
+}
+
+function App(){
+  const {snapshot,busy,save,restore,refresh,error,ready,day}=useDevice();
+  const [page,setPage]=useState<Page>(startPage);
+  const [scope,setScope]=useState(startFilter);
+  const onFilter=(id:string)=>{
+    setScope(id);
+    try{sessionStorage.setItem(supplierKey,id)}catch{/* The in-memory filter still applies. */}
+  };
+  const [target,setTarget]=useState<string>();
+  const [manage,setManage]=useState(false);
+  const [create,setCreate]=useState(false);
+  const [help,setHelp]=useState(false);
+  const [printedAt,updatePrint]=useState(new Date().toISOString());
+  const date=new Date(day).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo",month:"long",day:"numeric",weekday:"long"});
+  const active=pages.find(p=>p.name===page)!;
+  const go:Props["go"]=(name,scope="all")=>{
+    setPage(name);setCreate(false);setTarget(undefined);onFilter(scope);
+    try{sessionStorage.setItem(pageKey,name)}catch{/* Navigation still works without session storage. */}
+    window.scrollTo({top:0,behavior:"instant"});
+  };
+  const openData=()=>setManage(true);
+  const print=()=>{
+    flushSync(()=>updatePrint(new Date().toISOString()));
+    window.print();
+  };
+  const data=snapshot?.data;
+  const filter=scope==="none"||data?.suppliers.some(v=>String(v.id)===scope)?scope:"all";
+  const nav=pages.map(p=><button key={p.name} aria-label={p.name} aria-current={p.name===page?"page":undefined}
+    className={"nav-item"+(p.name===page?" active":"")} onClick={()=>go(p.name)}>
+    <p.icon size={20}/><span>{p.name}</span></button>);
+  const props=data?{data,save,busy,filter,go}:null;
+  return <>
+    <div className="app-shell">
+      <aside className="sidebar">
+        <div className="brand"><div className="brand-mark"><Boxes size={23}/></div><div><strong>STOCKROOM</strong><small>店舗在庫・発注管理</small></div></div>
+        <div className="nav-label">WORKSPACE</div>
+        <nav aria-label="メインメニュー">{nav}</nav>
+        <div className="sidebar-bottom"><HardDrive size={20}/><div><strong>この端末に保存</strong><small>STOCKROOM　v32</small></div></div>
+      </aside>
+      <main className="workspace">
+        <header className="topbar">
+          <div className="mobile-brand"><Boxes size={20}/>STOCKROOM</div>
+          <span className="today">{date}</span>
+          <div className="inline">
+            <button className={"top-link"+(data&&backupDue(data)?" remind":"")} onClick={openData} disabled={!data||!!error} aria-label="データ管理"><DatabaseBackup size={17}/>データ管理</button>
+            <button className="top-link" aria-label="使い方" onClick={()=>setHelp(true)}><CircleHelp size={17}/><span>使い方</span></button>
+          </div>
+        </header>
+        <div className="content">
+          <div className="page-heading"><div><div className="section-kicker">{active.kicker}</div><h1>{active.heading}</h1></div><span className="mobile-date">{date}</span></div>
+          {error?<section className="panel padded" role="alert"><h2>データを読み込めませんでした</h2><p>{error}</p>
+            <p>元のデータは上書きしていません。サイトデータを消さずに、もう一度お試しください。</p>
+            <button className="secondary" onClick={()=>void refresh()}>再読み込み</button></section>:
+          !snapshot||!data||!props?<p role="status">この端末の在庫を読み込んでいます…</p>:<>
+            {page!=="ホーム"&&<Suppliers {...props} setup={page==="品目設定"} onFilter={onFilter}/>}
+            {page==="ホーム"&&<Home {...props} create={()=>{go("品目設定");setCreate(true)}} manage={openData} openDelivery={key=>{go("到着待ち");setTarget(key)}}/>}
+            {page==="発注リスト"&&<Orders {...props}/>}
+            {page==="到着待ち"&&<Deliveries {...props} target={target}/>}
+            {(page==="倉庫在庫"||page==="品目設定")&&<Products key={page} {...props} setup={page==="品目設定"} openNew={create} onDismiss={()=>setCreate(false)} onFilter={onFilter} print={print} manage={openData}/>}
+            {manage&&<DataTools {...props} ready={ready} until={snapshot.undoUntil} close={()=>setManage(false)}
+              restore={async(s,rev)=>{const ok=await restore(s,rev);if(ok)go("ホーム");return ok}}/>}
+          </>}
+        </div>
+      </main>
+      <nav className="mobile-nav" aria-label="モバイルメニュー">{nav}</nav>
+    </div>
+    {help&&<Modal title="STOCKROOMの使い方" onClose={()=>setHelp(false)} wide>
+      <div className="help">
+        <h3>初めにホーム画面に追加</h3><p>iPhoneはSafariの共有メニュー、AndroidはChromeのメニューからホーム画面に追加します。追加したアイコンを開き、そちらで入力や移行をしてください。通常のブラウザと別々に保存される場合があります。</p>
+        <h3>1　品目設定</h3><p>品目と発注元を登録します。箱を使わない品目は入数を1にしてください。発注基準が3本なら、在庫2本で候補に出ます。店舗のみの品目は手動追加します。</p>
+        <h3>2　倉庫から持ち出す</h3><p>「倉庫在庫」から数量を入力します。複数なら「まとめて持ち出す」で一覧を作り、確認して確定します。実際の数と違うときは「実数を修正」を使います。</p>
+        <h3>3　自分で注文・メール依頼</h3><p>候補をリストに追加し、イオンなどで実際に注文します。注文しなかったもののチェックを外し、数量と配達日を確認して注文済みにします。担当者へ頼むときはメール送信後に送信済みにします。</p>
+        <h3>4　到着待ち</h3><p>届いた商品を確認して受け取ります。分納と欠品は「欠品・数量変更」で指定します。間違えたら「履歴・修正」から戻せます。受取後に在庫を動かしている場合は実数を確認してください。</p>
+        <h3>5　バックアップ</h3><p>ほかの端末や旧版との自動同期はありません。端末の故障やサイトデータ削除に備え「データ管理」からファイルを保存します。完了履歴と変更履歴は30日で整理し、未着の注文は残します。</p>
+        <p className="note">v32　{ready?"オフライン利用可能":"オフラインの準備が完了していません。接続した状態で再度お試しください。"}</p>
+      </div>
+    </Modal>}
+    {data&&<PrintReport items={data.items.filter(i=>i.active)} lines={data.lines} suppliers={data.suppliers} printedAt={printedAt}/>}
+    <Toaster position="top-center" richColors duration={2200} visibleToasts={2}
+      offset={{top:80}} mobileOffset={{top:"calc(70px + env(safe-area-inset-top))"}}
+      containerAriaLabel="通知" toastOptions={{closeButtonAriaLabel:"通知を閉じる"}}/>
+  </>
+}
+const root=createRoot(document.getElementById("root")!);
+// Do not load or display the inventory in an embedded page.
+root.render(window.self===window.top ? <App/> :
+  <p><a href="./" target="_blank" rel="noopener noreferrer">STOCKROOM v32 を開く</a></p>);
