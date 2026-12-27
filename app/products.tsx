@@ -83,7 +83,8 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
         <label className="field">バラの単位<input value={v.unit_name} required disabled={locked} maxLength={12} onChange={e=>put({unit_name:e.target.value})}/></label>
         {draft&&<p className="fine full">発注リストの入数も変更されます。注文済みの入数は変わりません。</p>}
         <label className="field">毎回の発注ケース数<NumberBox label="毎回の発注ケース数" value={v.fixed_order_cases} min={1} max={10000} onChange={n=>put({fixed_order_cases:n})}/></label>
-        <label className="field">到着までの日数（メール）<NumberBox label="到着までの日数" value={v.lead_days} max={365} onChange={n=>put({lead_days:n})}/></label>
+        <label className="field">到着までの日数<NumberBox label="到着までの日数" value={v.lead_days} max={365} onChange={n=>put({lead_days:n})}/></label>
+        <p className="fine full">自分で注文するときもメールで依頼するときも、0日なら当日、2日なら注文の2日後が到着目安です。</p>
         {warehouse&&<>
           <label className="field">発注基準（バラ）<NumberBox label="発注基準" value={v.reorder_line_units} min={1} max={1000000} onChange={n=>put({reorder_line_units:n})}/></label>
           {item?<div className="field">現在庫（バラ）<strong className="static-val">{current}{v.unit_name}</strong></div>:
@@ -125,7 +126,7 @@ export function Products(props:Props & {setup:boolean;openNew:boolean;onDismiss:
         return <div key={i.id} className="row product">
           <span className="row-icon"><Boxes size={19}/></span>
           <div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(data,i.supplier_id)} ・ {i.kind==="store"?"店舗のみ":setup?"倉庫管理":"基準 "+i.reorder_line_units+i.unit_name+"未満"}</div>
-            {setup&&<div className="sub">1ケース {i.units_per_case}{i.unit_name}　毎回 {i.fixed_order_cases}ケース · {i.lead_days}日</div>}
+            {setup&&<div className="sub">1ケース {i.units_per_case}{i.unit_name}　毎回 {i.fixed_order_cases}ケース · 到着目安 {i.lead_days?i.lead_days+"日後":"当日"}</div>}
           </div>
           {!setup&&<div className="balance"><strong>{amount(i)}</strong><div className="sub">{i.warehouse_units}{i.unit_name} {tracked?<span className="tag">{tracked.status==="sent"?"到着待ち":"リスト追加済"}</span>:low?<span className="tag amber">候補</span>:null}</div></div>}
           <div className="row-actions">{setup?<><button className="secondary" onClick={()=>setEdit(i)}><Pencil size={15}/>編集</button>

@@ -3,6 +3,7 @@ import { z } from "zod";
 export const DAY = 86_400_000;
 export const RETAIN = 30 * DAY;
 export const jstDate = (t = Date.now()) => new Date(t + 9 * 3_600_000).toISOString().slice(0, 10);
+export const arrivalDate = (orderedAt:number, leadDays:number) => jstDate(orderedAt + leadDays * DAY);
 export function isDay(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) &&
     new Date(value).toISOString().slice(0, 10) === value;

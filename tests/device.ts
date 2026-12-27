@@ -1,5 +1,5 @@
 // Development only, run on the local Vite server. Never opens the application's own database.
-import {type State, DAY, initial, jstDate} from "../lib/domain.ts";
+import {type State, DAY, initial, jstDate, noSchedule} from "../lib/domain.ts";
 import {type Action} from "../lib/inventory.ts";
 import {decodeBackup, encodeBackup} from "../lib/backup.ts";
 import {createStore} from "../lib/storage.ts";
@@ -84,6 +84,17 @@ async function run(){
   now+=DAY-1;
   const nearExpiry=await db.undoRestore(stage.data.revision);
   pass("24時間の1ミリ秒前なら取り消せる",balance(nearExpiry.data)===13);
+  await attempt({action:"add",ids:[1]});
+  const later={date:jstDate(now+DAY),start:"16:00",end:"18:00"};
+  await attempt({action:"schedule",schedule:later});
+  await attempt({action:"schedule",schedule:noSchedule()});
+  now+=DAY;
+  const auto=(await other.load()).data;
+  pass("自動に戻した日付と時間帯を再起動後も空のまま維持",!auto.schedule.date&&!auto.schedule.start&&!auto.schedule.end);
+  const sentAuto=await attempt({action:"order",channel:"self",ids:[auto.lines[0].id],schedule:auto.schedule,reviewedDay:jstDate(now)});
+  const afterAuto=(await other.load()).data;
+  pass("注文を確定した日の翌日が到着目安、受取前は在庫不変",afterAuto.lines[0].due_date===jstDate(now+DAY)&&
+    afterAuto.lines[0].start===null&&sentAuto.revision===afterAuto.revision&&balance(afterAuto)===13);
   result.textContent=list.childElementCount+"件 合格";
 }
 run().catch(e=>{result.textContent="失敗 "+(e instanceof Error?e.name:"unknown")})

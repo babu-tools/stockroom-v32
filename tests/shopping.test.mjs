@@ -40,8 +40,8 @@ test("単位に記号・全角英字があっても正しく照合",()=>{
   const special=[{...foods[3],unit_name:"(組)"},{...foods[1],unit_name:"ＭＬ"}];
   assert.deepEqual(brief("牛乳を7(組)、魚を15ＭＬ",special),[[4,0,7,""],[2,1,5,""]]);
 });
-test("リスト追加時の明日を日付が変わっても維持、最後の明細削除時には解除",()=>{
-  const first=run(item(),add(1));
+test("手動指定した明日を日付が変わっても維持、最後の明細削除時には解除",()=>{
+  const first=run(item(),add(1),{action:"schedule",schedule:{date:jstDate(NOW+DAY),start:null,end:null}});
   const edited=step(first,{action:"quantity",id:main(first),cases:2,loose:0},NOW+DAY);
   assert.equal(edited.schedule.date,jstDate(NOW+DAY));
   assert.equal(step(edited,{action:"remove",id:main(edited)},NOW+DAY).schedule.date,null);

@@ -1,4 +1,15 @@
-import {type State,type Line, ordered, quantity,supplierName, jstDate} from "./domain.ts";
+import {type State,type Line,type Item, ordered, quantity,supplierName, jstDate, arrivalDate} from "./domain.ts";
+
+// Preview only the checked items. The saved dates are fixed when the order is confirmed.
+export function arrivalGroups(lines:Line[],items:Map<number,Item>,now:number) {
+  const byDay=new Map<string,Line[]>();
+  for(const line of lines){
+    const date=arrivalDate(now,items.get(line.item_id)!.lead_days);
+    if(!byDay.has(date))byDay.set(date,[]);
+    byDay.get(date)!.push(line);
+  }
+  return [...byDay.entries()].sort(([a],[b])=>a.localeCompare(b));
+}
 
 export function orderMessage(state:State, drafts:Line[], day=jstDate()) {
   const items=new Map(state.items.map(i=>[i.id,i]));
@@ -14,6 +25,12 @@ export function orderMessage(state:State, drafts:Line[], day=jstDate()) {
   return {subject,body,url};
 }
 export type Delivery={key:string;label:string;date:string;start:string|null;end:string|null;lines:Line[]};
+export function homeDeliveries(incoming:Delivery[],day:string) {
+  const today=incoming.filter(g=>g.date===day);
+  const overdue=incoming.filter(g=>g.date<day);
+  const featured=today.length?[...overdue.slice(0,2),...today]:incoming.slice(0,4);
+  return {today,overdue,featured};
+}
 export function deliveries(lines:Line[]):Delivery[] {
   const groups=new Map<string,Delivery>();
   for(const l of lines) {

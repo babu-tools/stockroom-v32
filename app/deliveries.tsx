@@ -8,7 +8,7 @@ import {DatePicker} from "./orders";
 
 export function dueLabel(d:string) {
   const day=jstDate();
-  if(d<day) return "予定日を経過";
+  if(d<day) return "目安を過ぎました";
   if(d===day) return "本日";
   if(d===jstDate(Date.now()+DAY)) return "明日";
   return shortDate(d);
@@ -150,7 +150,7 @@ export function Deliveries(props:Props & {target?:string}){
       {groups.map(g=><section key={g.key} className={"panel delivery"+(props.target===g.key?" focus":"")}>
         <div className="panel-heading">
           <div className="grow"><div className="inline"><span className={"tag "+(g.date<jstDate()?"red":"")}>{dueLabel(g.date)}</span><span className="sub">{g.lines[0].channel==="self"?"自分で注文":g.lines[0].channel==="mail"?"メール依頼":"旧版から移行"}</span></div>
-            <h2>{g.label}</h2><div className="sub">{shortDate(g.date)}　{windowLabel(g)}</div>
+            <h2>{g.label}</h2><div className="sub inline wrap"><span>{g.start?"配達予定":"到着目安"}　{shortDate(g.date)}</span>{g.start&&<span>{windowLabel(g)}</span>}</div>
           </div>
           <button className="link" onClick={()=>setRequest({group:g,rev:data.revision,edit:true})}><Clock3 size={15}/>日時変更</button>
         </div>

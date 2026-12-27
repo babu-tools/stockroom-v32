@@ -1,8 +1,8 @@
 import {useState} from "react";
 import {ArrowRight, Check, Copy, Mail, Minus, Plus, ShoppingCart, Trash2} from "lucide-react";
 import {toast} from "sonner";
-import {type Line,type State,type Item,type Schedule, candidates, ordered, supplierName, quantity, jstDate,DAY,split,validWindow} from "../lib/domain.ts";
-import {orderMessage} from "../lib/orders.ts";
+import {type Line,type State,type Item,type Schedule, candidates, ordered, supplierName, quantity, jstDate,DAY,split,validWindow,noSchedule} from "../lib/domain.ts";
+import {arrivalGroups,orderMessage} from "../lib/orders.ts";
 import {forgetInput, readInput, rememberInput} from "../lib/pending-input.ts";
 import {CheckField, type Props, Modal, Heading, Buttons, Confirm, Empty, matches, amount, names, QuantityDialog, queryMatch, shortDate} from "./ui";
 
@@ -24,7 +24,7 @@ export function DatePicker({value,change,disabled=false,revision}:{value:Schedul
   }
   const today=jstDate(),tomorrow=jstDate(Date.now()+DAY);
   return <div className="when">
-    <div className="pair"><strong>お届け予定日</strong><button type="button" className="link" disabled={disabled} onClick={()=>{setStart(value.start||"");setEnd(value.end||"");setClock(true)}}>{value.start?value.start+"〜"+value.end:"時間帯を指定"}</button></div>
+    <div className="pair"><strong>お届け予定日</strong><button type="button" className="link" disabled={disabled||!value.date||value.date<today} onClick={()=>{setStart(value.start||"");setEnd(value.end||"");setClock(true)}}>{value.start?value.start+"〜"+value.end:"時間帯を指定"}</button></div>
     <div className="calendar">
       {[today,tomorrow].map((d,i)=><button type="button" className="chip" key={d} disabled={disabled} aria-pressed={value.date===d} onClick={()=>change({...value,date:d})}>{i?"明日":"今日"}</button>)}
       <input type="date" aria-label="お届け予定日" min={today} value={value.date||""} disabled={disabled} onChange={e=>{if(e.target.value>=today)change({...value,date:e.target.value})}}/>
@@ -76,17 +76,28 @@ function ReviewOrder({review,save,busy,close,done}: Props & {review:Review;close
   const [opened,setOpened]=useState(false);
   const {subject,body,url}=orderMessage(state,lines);
   const self=channel==="self";
+  const [now,updateReviewTime]=useState(Date.now);
+  const items=new Map(state.items.map(i=>[i.id,i]));
+  const groups:[string,Line[]][]=!self?[]:schedule.date?[[schedule.date,lines]]:arrivalGroups(lines,items,now);
   const submit=async()=>{
-    const ok=await save({action:"order",channel,ids:lines.map(l=>l.id),schedule},"到着待ちに移しました。",state.revision);
+    const ok=await save({action:"order",channel,ids:lines.map(l=>l.id),schedule,reviewedDay:jstDate(now)},"到着待ちに移しました。",state.revision);
     if(ok)done();
+    else updateReviewTime(Date.now());
   };
   return <Modal title={self?"注文した内容を確認":"発注依頼を確認"} onClose={close} locked={busy} wide
     detail={self?"イオンなどで実際に注文した品目を記録します。この操作で購入や決済は行いません。":"送信先　"+state.recipient}>
-    {self?<><div className="note"><strong>{shortDate(schedule.date!)}　{schedule.start?schedule.start+"〜"+schedule.end:"時間指定なし"}</strong></div>
-      {lines.map(l=>{
-        const i=state.items.find(i=>i.id===l.item_id)!;
-        return <div key={l.id} className="row compact"><div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(state,i.supplier_id)} ・ 1ケース {i.units_per_case}{i.unit_name}</div></div><b>{amount(i,ordered(l))}</b></div>
-      })}<p className="fine">在庫は受取時に反映します。</p></>:
+    {self?<>{groups.map(([date,rows])=><div key={date}>
+        <div className="group-title">
+          <div className="inline wrap"><span>{schedule.date?"配達予定":"到着目安"}　{shortDate(date)}</span>
+            {schedule.start&&<span>{schedule.start}〜{schedule.end}</span>}
+          </div>
+          <small>{rows.length}品目</small>
+        </div>
+        {rows.map(l=>{
+          const i=items.get(l.item_id)!;
+          return <div key={l.id} className="row compact"><div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(state,i.supplier_id)} ・ 1ケース {i.units_per_case}{i.unit_name}</div></div><b>{amount(i,ordered(l))}</b></div>
+        })}
+      </div>)}<p className="fine">在庫は受取時に反映します。</p></>:
       <>
         <div className="note"><strong>{subject}</strong><pre>{body}</pre></div>
         <div className="inline wrap">
@@ -97,6 +108,7 @@ function ReviewOrder({review,save,busy,close,done}: Props & {review:Review;close
           <a className="secondary" href={url} onClick={()=>setOpened(true)}><Mail size={16}/>メールアプリを開く</a>
         </div>
         <p className="fine">メールを実際に送った後で送信済みにしてください。送信だけでは在庫は変わりません。</p>
+        {schedule.date&&<p className="fine">メール依頼の到着目安は、自分で注文するときの日時指定にかかわらず、品目ごとの日数で計算します。</p>}
       </>}
     <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy||(!self&&!opened)} onClick={submit}><Check size={17}/>{lines.length}品目を{self?"注文済み":"送信済み"}にする</button></Buttons>
   </Modal>;
@@ -125,7 +137,14 @@ export function Orders(props:Props){
     const i=items.get(l.item_id)!;
     return queryMatch(q,i.name,supplierName(data,i.supplier_id));
   });
-  const schedule:Schedule={...data.schedule,date:data.schedule.date??jstDate(Date.now()+DAY)};
+  const schedule=data.schedule;
+  const [choosingAt,chooseDateAt]=useState<number|null>(null);
+  const specified=choosingAt===data.revision||schedule.date!==null;
+  const now=Date.now();
+  const estimates=specified?[]:arrivalGroups(selected,items,now);
+  async function resetDate(){
+    if(!schedule.date||await save({action:"schedule",schedule:noSchedule()}))chooseDateAt(null);
+  }
   const groups=new Map<number|null,Line[]>();
   for (const l of matching) {
     const id=items.get(l.item_id)!.supplier_id;
@@ -177,8 +196,20 @@ export function Orders(props:Props){
         <div className="padded order-options">
           <p className="fine">数量をタップするとバラでも指定できます。チェックを外した品目はリストに残ります。</p>
           {stale.length>0&&<p className="warning">入数が変わりました。品目設定で保存し直してください。{stale.map(l=>items.get(l.item_id)?.name).join("、")}</p>}
-          <DatePicker disabled={busy} revision={data.revision} value={schedule} change={s=>save({action:"schedule",schedule:s})}/>
-          <button className="primary stretch" disabled={blocked||!schedule.date||schedule.date<jstDate()||!validWindow(schedule)} onClick={()=>confirm("self")}>
+          {specified?<div className="when">
+            <div className="pair"><strong>選択した全品目に指定</strong>
+              <button className="link" disabled={busy} onClick={resetDate}>自動に戻す</button>
+            </div>
+            <DatePicker disabled={busy} revision={data.revision} value={schedule} change={s=>save({action:"schedule",schedule:s})}/>
+          </div>:<div className="when">
+            <div className="pair"><strong>到着目安（自動）</strong>
+              <button className="link" disabled={busy} onClick={()=>chooseDateAt(data.revision)}>日時を指定</button>
+            </div>
+            {estimates.length>0&&<div className="choices" aria-live="polite">{estimates.map(([date,rows])=>
+              <span className="tag" key={date}>{shortDate(date)}　{rows.length}品目</span>)}</div>}
+            <p className="fine">品目ごとの「到着までの日数」から計算します。</p>
+          </div>}
+          <button className="primary stretch" disabled={blocked||(specified&&(!schedule.date||schedule.date<jstDate(now)||!validWindow(schedule)))} onClick={()=>confirm("self")}>
             <ShoppingCart size={18}/>{selected.length}品目を注文済みにする<ArrowRight size={17}/>
           </button>
           <button className="secondary stretch" disabled={blocked} onClick={()=>confirm("mail")}><Mail size={17}/>メールで発注依頼する</button>

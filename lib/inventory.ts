@@ -1,6 +1,6 @@
 import {
   type State, type Item, type Line, type ItemInput, type Schedule, type Movement,
-  type OrderEvent, CONFLICT, DAY, ensure, checked, prune, itemInput, emailSchema,
+  type OrderEvent, CONFLICT, arrivalDate, ensure, checked, prune, itemInput, emailSchema,
   scheduleSchema, validWindow, noSchedule, supplierName, jstDate, candidates, remaining
 } from "./domain.ts";
 
@@ -19,7 +19,7 @@ export type Action =
   | {action:"quantity";id:number;cases:number;loose:number}
   | {action:"select";ids:number[];selected:boolean}
   | {action:"schedule";schedule:Schedule}
-  | {action:"order";ids:number[];channel:"self"|"mail";schedule:Schedule}
+  | {action:"order";ids:number[];channel:"self"|"mail";schedule:Schedule;reviewedDay?:string}
   | {action:"reschedule";ids:number[];schedule:Schedule}
   | {action:"receive";entries:Receipt[]}
   | {action:"undo";id:number;from:"closed"|"sent"}
@@ -112,8 +112,12 @@ function addDrafts(s:State, ids:number[], onlyCandidates=false) {
 function submitOrder(s:State,a:Extract<Action,{action:"order"}>,now:number) {
   unique(a.ids);
   const self=a.channel==="self";
-  if (self) checkSchedule(a.schedule,now);
-  else ensure(a.channel==="mail" && s.recipient, "メールの送信先を登録してください。");
+  if (self) {
+    checkSchedule(a.schedule,now,true);
+    if(!a.schedule.date && a.reviewedDay!==undefined)
+      ensure(a.reviewedDay===jstDate(now),"日付が変わりました。新しい到着目安を確認してください。");
+  } else ensure(a.channel==="mail" && s.recipient, "メールの送信先を登録してください。");
+  const schedule=self?a.schedule:noSchedule();
   const batch=crypto.randomUUID();
   for (const id of a.ids) {
     const l=findLine(s,id,"draft");
@@ -125,9 +129,9 @@ function submitOrder(s:State,a:Extract<Action,{action:"order"}>,now:number) {
     l.batch_id=batch;
     l.sent_at=new Date(now).toISOString();
     l.channel=a.channel;
-    l.due_date=self ? a.schedule.date : jstDate(now+i.lead_days*DAY);
-    l.start=self ? a.schedule.start:null;
-    l.end=self ? a.schedule.end:null;
+    l.due_date=schedule.date??arrivalDate(now,i.lead_days);
+    l.start=schedule.start;
+    l.end=schedule.end;
     l.item_name=i.name;
     l.unit_name_at_order=i.unit_name;
     l.supplier_id_at_order=i.supplier_id;
@@ -241,8 +245,6 @@ export function transition(current:State,a:Action,expected:number,now=Date.now()
     }
     case "add":
       addDrafts(s,a.ids,a.onlyCandidates);
-      // Keep the day shown while the shopper is in another app, even across midnight.
-      if(!s.schedule.date)s.schedule={...noSchedule(),date:jstDate(now+DAY)};
       break;
     case "remove":
       findLine(s,a.id,"draft"); s.lines=s.lines.filter(l=>l.id!==a.id); break;
