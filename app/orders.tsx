@@ -4,7 +4,8 @@ import {toast} from "sonner";
 import {type Line,type State,type Item,type Schedule, candidates, ordered, supplierName, quantity, jstDate,DAY,split,validWindow,noSchedule} from "../lib/domain.ts";
 import {arrivalGroups,orderMessage} from "../lib/orders.ts";
 import {forgetInput, readInput, rememberInput} from "../lib/pending-input.ts";
-import {CheckField, type Props, Modal, Heading, Buttons, Confirm, Empty, matches, amount, names, QuantityDialog, queryMatch, shortDate} from "./ui";
+import {CheckField, type Props, Modal, Heading, Buttons, Confirm, Empty, matches, amount, names, QuantityDialog, itemMatcher, shortDate} from "./ui";
+import {ManualAdd} from "./manual-add";
 
 export function DatePicker({value,change,disabled=false,revision}:{value:Schedule;change:(s:Schedule)=>void;disabled?:boolean;revision?:number}) {
   const [cached]=useState(()=>{
@@ -121,7 +122,6 @@ export function Orders(props:Props){
   const selected=visible.filter(l=>l.selected);
   const stale=selected.filter(l=>l.units_per_case!==items.get(l.item_id)!.units_per_case);
   const [q,setQ]=useState("");
-  const [manual,pick]=useState("");
   const [address,setAddress]=useState(false);
   const [review,setReview]=useState<Review|null>(null);
   const [edit,setEdit]=useState<{l:Line;rev:number;remove?:boolean;restored?:{cases:number;loose:number}}|null>(()=>{
@@ -131,11 +131,10 @@ export function Orders(props:Props){
     return l?{l,rev:data.revision,restored:{cases:pending.cases??NaN,loose:pending.loose??NaN}}:null;
   });
   const rows=candidates(data).filter(i=>matches(filter,i.supplier_id)).sort(names);
-  const available=data.items.filter(i=>i.active && matches(filter,i.supplier_id) &&
-    !data.lines.some(l=>l.item_id===i.id&&(l.status==="draft"||i.kind==="warehouse"&&l.status==="sent"))).sort(names);
+  const match=itemMatcher(q);
   const matching=visible.filter(l=>{
     const i=items.get(l.item_id)!;
-    return queryMatch(q,i.name,supplierName(data,i.supplier_id));
+    return match(i.name,supplierName(data,i.supplier_id));
   });
   const schedule=data.schedule;
   const [choosingAt,chooseDateAt]=useState<number|null>(null);
@@ -156,15 +155,16 @@ export function Orders(props:Props){
     if (channel==="mail" && !data.recipient) {setAddress(true);return}
     setReview({state:data,lines:selected,channel,schedule});
   }
-  async function add(ids:number[],onlyCandidates=false) {
-    if(await save({action:"add",ids,onlyCandidates},ids.length+"品目を発注リストに追加しました。")){
-      setQ("");pick("");
-      window.scrollTo({top:0,behavior:"instant"});
+  async function add(ids:number[],onlyCandidates:boolean) {
+    if(await save({action:"add",ids,onlyCandidates},onlyCandidates?ids.length+"品目を発注リストに追加しました。":undefined)){
+      setQ("");
+      if(onlyCandidates)window.scrollTo({top:0,behavior:"instant"});
     }
   }
   const all=matching.every(l=>l.selected);
   const hidden=selected.length-matching.filter(l=>l.selected).length;
   return <>
+    <ManualAdd {...props} add={id=>add([id],false)}/>
     <section className="panel">
       <Heading title="今回の買い物" count={visible.length}>
         {!!matching.length&&<button className="link" disabled={busy}
@@ -172,7 +172,7 @@ export function Orders(props:Props){
       </Heading>
       {visible.length===0?<Empty>発注候補や手動追加から、買う品目を選んでください。</Empty>:
        <>
-        <div className="panel-search"><input type="search" aria-label="発注リストを検索" placeholder="品目名・発注元で検索" value={q} onChange={e=>setQ(e.target.value)}/></div>
+        <div className="panel-search"><input type="search" aria-label="発注リストを検索" placeholder="追加済みの品目を絞り込む" value={q} onChange={e=>setQ(e.target.value)}/></div>
         {hidden>0&&<p className="warning padded">検索で隠れている選択済みの{hidden}品目も含みます。<button className="link" onClick={()=>setQ("")}>全件表示</button></p>}
         {!matching.length&&<Empty>検索に一致する品目がありません。</Empty>}
         {[...groups.entries()].sort(([a],[b])=>supplierName(data,a).localeCompare(supplierName(data,b),"ja")).map(([id,lines])=>
@@ -218,16 +218,6 @@ export function Orders(props:Props){
       <div className="pair panel-foot"><span className="sub">メール送信先　{data.recipient||"未設定"}</span><button className="link" onClick={()=>setAddress(true)}>送信先を設定</button></div>
     </section>
     <CandidateList data={data} rows={rows} busy={busy} add={ids=>add(ids,true)}/>
-    <section className="panel">
-      <Heading title="手動で品目を追加"/>
-      <div className="inline padded">
-        <select value={manual} aria-label="手動で品目を選択" onChange={e=>pick(e.target.value)}>
-          <option value="">品目を選択</option>
-          {available.map(i=><option key={i.id} value={i.id}>{i.name}（{supplierName(data,i.supplier_id)}）</option>)}
-        </select>
-        <button className="secondary" disabled={busy||!available.some(i=>String(i.id)===manual)} onClick={()=>add([Number(manual)])}><Plus size={15}/>追加</button>
-      </div>
-    </section>
     {address&&<Address {...props} close={()=>setAddress(false)}/>}
     {review&&<ReviewOrder {...props} review={review} close={()=>setReview(null)} done={()=>{setReview(null);go("到着待ち")}}/>}
     {edit&&(edit.remove?

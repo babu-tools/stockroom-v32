@@ -7,11 +7,9 @@ import type {Action} from "../lib/inventory.ts";
 export type Page = "ホーム"|"発注リスト"|"到着待ち"|"倉庫在庫"|"品目設定";
 export type Save = (action:Action, message?:string, revision?:number)=>Promise<State|null>;
 export type Props = {data:State; save:Save; busy:boolean; filter:string; go:(page:Page,filter?:string)=>void};
-export const matches=(filter:string,id:number|null)=>filter==="all"||filter===String(id??"none");
+export {matches,names,itemMatcher} from "../lib/item-search.ts";
 export const localTime=(iso:string)=>new Date(iso).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
 export const amount=(i:Item,units=i.warehouse_units)=>quantity(units,i.units_per_case,i.unit_name);
-export const names=(a:{name:string},b:{name:string})=>a.name.localeCompare(b.name,"ja",{numeric:true});
-export const queryMatch=(q:string,...names:string[])=>names.join(" ").normalize("NFKC").toLowerCase().includes(q.trim().normalize("NFKC").toLowerCase());
 export const shortDate=(d:string)=>new Date(d+"T00:00:00+09:00").toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo",month:"numeric",day:"numeric",weekday:"short"});
 export function isInstalled(){
   return window.matchMedia("(display-mode: standalone)").matches ||

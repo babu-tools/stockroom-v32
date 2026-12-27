@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowUpRight, Boxes, ClipboardPlus, PackageMinus, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { type Item, type ItemInput, supplierName, type Supplier, type State } from "../lib/domain.ts";
-import { type Props, Heading, Empty, Modal, Buttons, NumberBox, matches, names, Confirm, amount, QuantityDialog, queryMatch } from "./ui";
+import { type Props, Heading, Empty, Modal, Buttons, NumberBox, matches, names, Confirm, amount, QuantityDialog, itemMatcher } from "./ui";
 import { BulkWithdraw } from "./bulk-withdraw";
 
 function SupplierEditor({busy,data,save,cancel,supplier,done}:Props & {
@@ -108,7 +108,8 @@ export function Products(props:Props & {setup:boolean;openNew:boolean;onDismiss:
   const [edit,setEdit]=useState<Item|"new"|null>(null);
   const [focus,setFocus]=useState<{i:Item; action:"archive"|"withdraw"|"setStock";rev:number}|null>(null);
   const items=data.items.filter(i=>i.active && (setup||i.kind==="warehouse")).sort(names);
-  const list=items.filter(i=>matches(filter,i.supplier_id)&&queryMatch(query,i.name,supplierName(data,i.supplier_id)));
+  const match=itemMatcher(query);
+  const list=items.filter(i=>matches(filter,i.supplier_id)&&match(i.name,supplierName(data,i.supplier_id)));
   const close=()=>setFocus(null);
   const isWithdraw=focus?.action==="withdraw";
   return <>
