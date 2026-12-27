@@ -5,7 +5,7 @@ import {backupDue,decodeBackup,encodeBackup,MAX_FILE,type Preview} from "../lib/
 import {Buttons, Confirm, Modal, localTime, type Props, isInstalled, InstallTip} from "./ui";
 import {QrImport} from "./qr-import";
 
-export const backupLabel=(s:State)=>s.backup_at?"最終バックアップ　"+localTime(s.backup_at):"バックアップ未保存";
+export const backupLabel=(s:State)=>s.backup_at?"バックアップ保存済み":"バックアップ未保存";
 function Counts({data:s}:{data:State}) {
   return <div className="counts">
     <div><b>{s.items.filter(i=>i.active).length}</b>登録品目</div>
@@ -115,22 +115,19 @@ export function DataTools({data,save,busy,until,restore,close,ready}:Props & {
       <p className="fine">{localTime(new Date(until).toISOString())}まで復元直前の状態に戻せます。</p>
       <button className="link" disabled={locked} onClick={()=>ask(data.revision)}><ArchiveRestore size={15}/>復元前に戻す</button>
     </div>}
-    <p className="fine">完了した発注と変更履歴は30日後に整理します。保存したファイルは自動で消えません。</p>
     {file&&<Modal title="ファイルを保存" onClose={()=>setFile(null)} locked={locked}>
-      <p className="fine">{file.file.name}</p>
       <button className="primary stretch" disabled={locked} onClick={download}><Download size={17}/>端末にダウンロード</button>
       {navigator.canShare?.({files:[file.file]})&&<button className="secondary stretch" disabled={locked} onClick={share}><Share2 size={17}/>共有・ドライブに保存</button>}
       {error&&alert}
       {sent&&<><p className="note">保存先にファイルがあることを確認してください。キャンセルした場合は「戻る」を押してください。</p>
         <Buttons busy={locked} cancel={()=>setFile(null)}><button className="primary" disabled={locked} onClick={async()=>{
-          if(await save({action:"backupConfirmed",at:file.at},"バックアップ日時を記録しました。",file.rev))setFile(null)
+          if(await save({action:"backupConfirmed",at:file.at},"バックアップの保存を確認しました。",file.rev))setFile(null)
         }}>保存を確認した</button></Buttons></>}
     </Modal>}
     {qrRevision!==null&&<QrImport close={()=>scan(null)} review={result=>{
       setInput("");setLog("");setPreview({...result,rev:qrRevision});scan(null);
     }}/>}
     {preview&&<Modal title={preview.source+" の復元内容"} onClose={()=>setPreview(null)} locked={locked}>
-      {preview.savedAt&&<p>{localTime(preview.savedAt)} 作成</p>}
       <Counts data={preview.data}/>
       <p className="fine">発注元 {preview.data.suppliers.length}件　完了 {preview.data.lines.filter(l=>l.status==="closed").length}品目　変更履歴 {preview.data.movements.length}件</p>
       <details className="guide"><summary>品目と在庫を確認</summary>

@@ -80,7 +80,7 @@ export function fromV31(input:unknown, movements?:unknown, now=Date.now()):Previ
       supplier_name:draft?null:l.supplier_name||supplierName(s,i.supplier_id)
     };
   });
-  if(estimated) warnings.push("完了日の記録がない"+estimated+"件は移行日から30日間残します。");
+  if(estimated) warnings.push("完了日が不明な"+estimated+"件には移行日を設定しました。");
   for (const rows of [s.suppliers,s.items,s.lines,s.events])
     for (const row of rows) s.nextId=Math.max(s.nextId,row.id+1);
   return preview(checked(s),"v31",null,warnings,now);
@@ -88,7 +88,7 @@ export function fromV31(input:unknown, movements?:unknown, now=Date.now()):Previ
 function preview(data:State,source:Preview["source"],savedAt:string|null,warnings:string[],now:number):Preview {
   const next=prune(data,now);
   const removed=(data.lines.length-next.lines.length)+(data.movements.length-next.movements.length)+(data.events.length-next.events.length);
-  if (removed) warnings.push("30日を過ぎた完了明細・履歴"+removed+"件を除外しました。");
+  if (removed) warnings.push("復元対象外の明細・履歴が"+removed+"件あります。");
   if(next.lines.some(l=>l.status==="draft" && next.items.find(i=>i.id===l.item_id)?.units_per_case!==l.units_per_case))
     warnings.push("入数が異なる下書きは品目設定で再保存してください。");
   return {data:next,source,savedAt,warnings};

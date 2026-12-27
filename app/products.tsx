@@ -142,7 +142,7 @@ export function Products(props:Props & {setup:boolean;openNew:boolean;onDismiss:
     {focus&&(focus.action==="archive"?
       <Confirm title="品目を登録から外しますか？" busy={busy} danger yes="登録から外す" cancel={close}
         onConfirm={async()=>{if(await save({action:"archive",id:focus.i.id},"登録から外しました。",focus.rev))close()}}>
-        <p>{focus.i.name}を一覧から外し、発注リストの下書きも取り除きます。完了した発注は保存期間中、履歴に残ります。</p>
+        <p>{focus.i.name}を一覧から外し、発注リストの下書きも取り除きます。</p>
       </Confirm>:
       <QuantityDialog name={focus.i.name} title={isWithdraw?"倉庫から持ち出す":"倉庫の実数に合わせる"} per={focus.i.units_per_case} unit={focus.i.unit_name}
         allowZero={!isWithdraw} initial={isWithdraw?0:focus.i.warehouse_units} max={isWithdraw?focus.i.warehouse_units:Number.MAX_SAFE_INTEGER}

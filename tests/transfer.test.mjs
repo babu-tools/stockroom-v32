@@ -98,7 +98,7 @@ test("QRであってもバックアップ本文の変更、旧版の直接入力
     await assert.rejects(bag.preview(NOW),InventoryError);
   }
 });
-test("QRでも履歴を30日後に整理し、在庫・未着・下書きを保持",async()=>{
+test("日が経ったQRでも復元結果がファイルと一致し、在庫・未着・下書きを保持",async()=>{
   const src=await backup();
   const group=await read(await makeFrames(src));
   const now=NOW+30*DAY;

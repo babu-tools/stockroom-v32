@@ -111,7 +111,7 @@ function LineDetails({l,state,close,busy,save,done}:Props & {l:Line;state:State;
     {events.length?events.map(e=><div key={e.id} className="row compact">
       <div className="grow"><strong>{movement(l,e)}</strong><div className="sub">{localTime(e.created_at)}</div></div>
       {e.warehouse_delta!==0&&<span className="tag">{e.warehouse_delta>0?"+":"−"}{quantity(Math.abs(e.warehouse_delta),l.units_per_case,l.unit_name_at_order!)}</span>}
-    </div>):<p className="fine">直近30日間の記録はありません。</p>}
+    </div>):<p className="fine">記録はありません。</p>}
     {(closed||!!l.received_units)&&!l.hidden_at&&<>
       {why&&<p className="warning">{why}</p>}
       <button className="secondary stretch" disabled={busy||!!why} onClick={()=>set(true)}><Undo2 size={16}/>{closed?"到着待ちに戻す":"受取を取り消す"}</button>
@@ -170,7 +170,9 @@ export function Deliveries(props:Props & {target?:string}){
       <Heading title={tab==="hidden"?"削除済み":"完了した発注"} count={history.length}>
         <button className="link" onClick={()=>tabTo(tab==="hidden"?"closed":"hidden")}>{tab==="hidden"?"完了一覧に戻る":"削除済みを表示"}</button>
       </Heading>
-      <div className="pair panel-foot"><p className="fine">完了から30日で自動整理されます。</p>{tab==="closed"&&!!history.length&&<button className="link" onClick={()=>hide(history)}>表示中の履歴を削除</button>}</div>
+      {tab==="closed"&&!!history.length&&<div className="flex-end panel-foot">
+        <button className="link" onClick={()=>hide(history)}>表示中の履歴を削除</button>
+      </div>}
       {history.length===0&&<Empty>履歴はありません。</Empty>}
       {history.map(l=><div className="row history-row" key={l.id}>
         <div className="grow"><strong>{l.item_name}</strong><div className="sub">{l.supplier_name} ・ {localTime(l.completed_at!)} 完了</div>
@@ -187,7 +189,7 @@ export function Deliveries(props:Props & {target?:string}){
     {remove&&<Confirm title="完了履歴を削除しますか？" busy={busy} danger yes="削除する" cancel={()=>setRemove(null)} onConfirm={async()=>{
       if(await save({action:"hide",ids:remove.ids},"削除済みに移しました。",remove.rev))setRemove(null)
     }}>
-      <p>{remove.name}の履歴を非表示にします。在庫数は変わりません。完了から30日以内は削除済みから戻せます。</p>
+      <p>{remove.name}の履歴を「削除済み」に移します。在庫数は変わりません。</p>
     </Confirm>}
   </>
 }

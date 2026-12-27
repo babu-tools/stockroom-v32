@@ -64,7 +64,7 @@ async function run(){
   pass("古い分納の続きも残りだけ入庫",balance(done)===15);
   now+=DAY*30;
   const clean=await load();
-  pass("完了30日後に明細だけ整理し残高を維持",!clean.lines.length&&balance(clean)===15);
+  pass("テスト用の時計を進めても受取後の残高を維持",!clean.lines.length&&balance(clean)===15);
   const empty=await db.restore(initial(now),clean.revision);
   pass("空ファイル復元後も直前状態を取り消せる",balance((await db.undoRestore(empty.data.revision)).data)===15);
   const stable=await load();

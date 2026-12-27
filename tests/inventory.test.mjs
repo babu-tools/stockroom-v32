@@ -178,7 +178,7 @@ test("完了履歴の非表示・復帰で在庫数が変わらない",()=>{
  assert.ok(s.lines[0].hidden_at);assert.throws(()=>step(s,undo(2)));
  s=step(s,{action:"show",ids:[2]});assert.equal(s.lines[0].hidden_at,null);assert.equal(qty(s),10);
 });
-test("30日直前・当日で完了明細と変更履歴だけ整理し、下書き・分納を維持",()=>{
+test("保存期間の境界で完了明細と変更履歴を検査し、下書き・分納を維持",()=>{
  const s=run(item(),item("茶"),item("油"),add(1,2),order,receive(4),receive(5,3),add(3),{action:"hide",ids:[4]});
  assert.equal(prune(s,NOW+30*DAY-1),s);
  const t=checked(prune(s,NOW+30*DAY));
@@ -187,7 +187,7 @@ test("30日直前・当日で完了明細と変更履歴だけ整理し、下書
  assert.equal(remaining(line(t,5)),7);assert.ok(t.lines.some(l=>l.status==="draft"));
  assert.equal(step(t,receive(5,7),NOW+31*DAY).items[1].warehouse_units,10);
 });
-test("遅配後の完了履歴は発注日でなく完了日から30日",()=>{
+test("遅配のときも完了履歴の基準日は完了日",()=>{
  const s=step(pending(),receive(2),NOW+45*DAY);
  assert.equal(prune(s,NOW+74*DAY).lines.length,1);assert.equal(prune(s,NOW+75*DAY).lines.length,0);
 });
