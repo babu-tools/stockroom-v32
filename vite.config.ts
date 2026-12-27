@@ -1,9 +1,11 @@
 import {defineConfig} from "vite";
 import react from "@vitejs/plugin-react";
 import {readFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
 
 export default defineConfig({
   base:"./",
+  resolve:{alias:[{find:/^@zxing\/library$/,replacement:fileURLToPath(new URL("./app/qr-core.ts",import.meta.url))}]},
   plugins:[react(),{
     name:"pages-content-security-policy",
     apply:"build",

@@ -9,7 +9,7 @@ for(const rule of readFileSync(dist+"/_headers","utf8").split("\n").slice(1)){
   if(!rule.startsWith("  "))break;
   const at=rule.indexOf(":");headers[rule.slice(2,at)]=rule.slice(at+1).trim();
 }
-const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".webmanifest":"application/manifest+json",".css":"text/css; charset=utf-8",".png":"image/png",".svg":"image/svg+xml"};
+const types={".html":"text/html; charset=utf-8",".txt":"text/plain; charset=utf-8",".js":"text/javascript; charset=utf-8",".webmanifest":"application/manifest+json",".css":"text/css; charset=utf-8",".png":"image/png",".svg":"image/svg+xml"};
 const port=Number(process.argv[2]||8732);
 const server=createServer((req,res)=>{
   let path;

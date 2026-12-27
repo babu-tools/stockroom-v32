@@ -1,8 +1,9 @@
 import {useState, type ChangeEvent} from "react";
-import {ArchiveRestore, Download, FileCheck2, Share2} from "lucide-react";
+import {ArchiveRestore, Download, FileCheck2, ScanQrCode, Share2} from "lucide-react";
 import {InventoryError, supplierName, type State} from "../lib/domain.ts";
 import {backupDue,decodeBackup,encodeBackup,MAX_FILE,type Preview} from "../lib/backup.ts";
 import {Buttons, Confirm, Modal, localTime, type Props, isInstalled, InstallTip} from "./ui";
+import {QrImport} from "./qr-import";
 
 export const backupLabel=(s:State)=>s.backup_at?"最終バックアップ　"+localTime(s.backup_at):"バックアップ未保存";
 function Counts({data:s}:{data:State}) {
@@ -24,6 +25,7 @@ export function DataTools({data,save,busy,until,restore,close,ready}:Props & {
   const [input,setInput]=useState("");
   const [log,setLog]=useState("");
   const [preview,setPreview]=useState<(Preview&{rev:number})|null>(null);
+  const [qrRevision,scan]=useState<number|null>(null);
   const [confirm,ask]=useState<"restore"|number|null>(null);
   const locked=load||busy;
   function report(e:unknown){
@@ -81,6 +83,12 @@ export function DataTools({data,save,busy,until,restore,close,ready}:Props & {
     <Counts data={data}/>
     <p className={backupDue(data)?"warning":"fine"}>{backupLabel(data)}　・　{ready?"オフライン利用可能":"オフライン準備中"}</p>
     <div className="block">
+      <h3>QRで引き継ぐ</h3>
+      <p className="fine">別の画面に表示した引き継ぎ用QRをカメラで読み取ります。復元を確定するまで在庫は変わりません。</p>
+      <button className={(data.items.length?"secondary":"primary")+" stretch"} disabled={locked}
+        onClick={()=>{fail("");scan(data.revision)}}><ScanQrCode size={19}/>QRコードを読み取る</button>
+    </div>
+    <div className="block">
       <h3>バックアップを保存</h3>
       <p className="fine">端末の故障やサイトデータの消去に備え、週に1度、端末外にも保存してください。ファイルには在庫や送信先が含まれます。共有先にご注意ください。</p>
       <button className="primary stretch" disabled={locked} onClick={prepare}><Download size={17}/>バックアップを作成</button>
@@ -118,6 +126,9 @@ export function DataTools({data,save,busy,until,restore,close,ready}:Props & {
           if(await save({action:"backupConfirmed",at:file.at},"バックアップ日時を記録しました。",file.rev))setFile(null)
         }}>保存を確認した</button></Buttons></>}
     </Modal>}
+    {qrRevision!==null&&<QrImport close={()=>scan(null)} review={result=>{
+      setInput("");setLog("");setPreview({...result,rev:qrRevision});scan(null);
+    }}/>}
     {preview&&<Modal title={preview.source+" の復元内容"} onClose={()=>setPreview(null)} locked={locked}>
       {preview.savedAt&&<p>{localTime(preview.savedAt)} 作成</p>}
       <Counts data={preview.data}/>
@@ -126,6 +137,7 @@ export function DataTools({data,save,busy,until,restore,close,ready}:Props & {
         {preview.data.items.filter(i=>i.active).map(i=><p key={i.id}>{i.name}（{supplierName(preview.data,i.supplier_id)}）　{i.kind==="store"?"店舗のみ":i.warehouse_units+i.unit_name}</p>)}
       </details>
       {preview.warnings.map(w=><p key={w} className="warning">{w}</p>)}
+      {!!(data.items.length||data.suppliers.length||data.recipient)&&<p className="warning">復元するとこの端末の在庫や設定がすべて置き換わります。今の内容も残す場合は、先にバックアップを保存してください。</p>}
       <Buttons cancel={()=>setPreview(null)} busy={locked}><button className="primary" disabled={locked} onClick={()=>ask("restore")}>復元に進む</button></Buttons>
     </Modal>}
     {confirm!==null&&<Confirm title={confirm==="restore"?"この端末のデータを置き換えますか？":"復元前に戻しますか？"} danger busy={locked} cancel={()=>ask(null)}
