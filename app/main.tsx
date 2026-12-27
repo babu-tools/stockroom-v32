@@ -1,14 +1,15 @@
-import {useState} from "react";
+import {useEffect,useMemo,useState} from "react";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
 import { Boxes, CircleHelp, ClipboardList, DatabaseBackup, HardDrive, LayoutGrid, Settings2, Truck, Warehouse } from "lucide-react";
-import {Toaster} from "sonner";
+import {toast,Toaster} from "sonner";
 import {type Page, type Props, Modal} from "./ui";
 import {Products, Suppliers} from "./products";
 import {Orders} from "./orders";
 import {Deliveries} from "./deliveries";
 import {Home} from "./home";
-import {PrintReport} from "./print-report";
+import {PrintReport,ShoppingReport} from "./print-report";
+import {shoppingList} from "../lib/orders.ts";
 import {DataTools} from "./data";
 import {backupDue} from "../lib/backup.ts";
 import {storageKey} from "../lib/namespace.ts";
@@ -42,7 +43,17 @@ function App(){
   const [manage,setManage]=useState(false);
   const [create,setCreate]=useState(false);
   const [help,setHelp]=useState(false);
-  const [printedAt,updatePrint]=useState(new Date().toISOString());
+  const [printedAt,updatePrint]=useState<string|null>(null);
+  useEffect(()=>{
+    const prepare=()=>flushSync(()=>updatePrint(at=>at??new Date().toISOString()));
+    const finish=()=>updatePrint(null);
+    window.addEventListener("beforeprint",prepare);
+    window.addEventListener("afterprint",finish);
+    return ()=>{
+      window.removeEventListener("beforeprint",prepare);
+      window.removeEventListener("afterprint",finish);
+    };
+  },[]);
   const date=new Date(day).toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo",month:"long",day:"numeric",weekday:"long"});
   const active=pages.find(p=>p.name===page)!;
   const go:Props["go"]=(name,scope="all")=>{
@@ -53,16 +64,17 @@ function App(){
   const openData=()=>setManage(true);
   const print=()=>{
     flushSync(()=>updatePrint(new Date().toISOString()));
-    window.print();
+    try{window.print()}catch{updatePrint(null);toast.error("印刷画面を開けませんでした。端末の印刷設定をご確認ください。")}
   };
   const data=snapshot?.data;
   const filter=scope==="none"||data?.suppliers.some(v=>String(v.id)===scope)?scope:"all";
+  const shopping=useMemo(()=>data&&page==="発注リスト"?shoppingList(data,filter):null,[data,page,filter]);
   const nav=pages.map(p=><button key={p.name} aria-label={p.name} aria-current={p.name===page?"page":undefined}
     className={"nav-item"+(p.name===page?" active":"")} onClick={()=>go(p.name)}>
     <p.icon size={20}/><span>{p.name}</span></button>);
   const props=data?{data,save,busy,filter,go}:null;
   return <>
-    <div className="app-shell">
+    <div className="app-shell" data-page={page}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><Boxes size={23}/></div><div><strong>STOCKROOM</strong><small>店舗在庫・発注管理</small></div></div>
         <div className="nav-label">WORKSPACE</div>
@@ -86,7 +98,7 @@ function App(){
           !snapshot||!data||!props?<p role="status">この端末の在庫を読み込んでいます…</p>:<>
             {page!=="ホーム"&&<Suppliers {...props} setup={page==="品目設定"} onFilter={onFilter}/>}
             {page==="ホーム"&&<Home {...props} create={()=>{go("品目設定");setCreate(true)}} manage={openData} openDelivery={key=>{go("到着待ち");setTarget(key)}}/>}
-            {page==="発注リスト"&&<Orders {...props}/>}
+            {shopping&&<Orders {...props} list={shopping} print={print}/>}
             {page==="到着待ち"&&<Deliveries {...props} target={target}/>}
             {(page==="倉庫在庫"||page==="品目設定")&&<Products key={page} {...props} setup={page==="品目設定"} openNew={create} onDismiss={()=>setCreate(false)} onFilter={onFilter} print={print} manage={openData}/>}
             {manage&&<DataTools {...props} ready={ready} until={snapshot.undoUntil} close={()=>setManage(false)}
@@ -102,13 +114,15 @@ function App(){
         <h3>1　品目設定</h3><p>品目と発注元を登録します。箱を使わない品目は入数を1にしてください。「倉庫管理」の品目は「実数変更」で在庫数を直せます。発注基準が3本なら、在庫2本で候補に出ます。「店舗のみ」の品目は数を記録せず、必要なときに手動で追加します。</p>
         <h3>2　倉庫から持ち出す</h3><p>「倉庫在庫」から数量を入力します。複数なら「まとめて持ち出す」で一覧を作り、確認して確定します。実際の数と違うときは「実数を修正」を使います。</p>
         <h3>3　自分で注文・メール依頼</h3><p>「発注リスト」の「手動で品目を追加」で、品目名の一部や発注元を検索できます。「らっぷ 30」のようにスペースで区切ると、両方を含む品目に絞れます。該当する品目の「追加」を押してください。</p>
+        <p>「今回の買い物」の「○品目を印刷」で、チェックを入れた品目を発注元別にA4で印刷できます。発注元の絞り込みは反映されます。文字検索で隠れたチェック済みの品目も印刷します。全品目の在庫表は「倉庫在庫」のプリンターボタンから印刷できます。</p>
         <p>イオンなどで買った品目にチェックを入れ、数量を確認して注文済みにします。「品目設定」の「到着までの日数」から到着目安を自動計算します。配達日が決まっていれば「日時を指定」で選択した全品目に同じ日を設定できます。担当者へ頼むときはメール送信後に送信済みにします。</p>
         <h3>4　到着待ち</h3><p>目安の日を過ぎた未着の注文は赤く表示します。予定が決まったら「日時変更」で修正できます。届いた商品を確認して受け取ります。分納と欠品は「欠品・数量変更」で指定します。間違えたら「履歴・修正」から戻せます。受取後に在庫を動かしている場合は実数を確認してください。</p>
         <h3>5　バックアップ</h3><p>ほかの端末や旧版との自動同期はありません。端末の故障やサイトデータ削除に備え「データ管理」からファイルを保存します。完了履歴と変更履歴は30日で整理し、未着の注文は残します。</p>
         <p className="note">v32　{ready?"オフライン利用可能":"オフラインの準備が完了していません。接続した状態で再度お試しください。"}</p>
       </div>
     </Modal>}
-    {data&&<PrintReport items={data.items.filter(i=>i.active)} lines={data.lines} suppliers={data.suppliers} printedAt={printedAt}/>}
+    {data&&!error&&(shopping?<ShoppingReport data={data} list={shopping} printedAt={printedAt}/>:
+      <PrintReport items={data.items.filter(i=>i.active)} lines={data.lines} suppliers={data.suppliers} printedAt={printedAt??new Date().toISOString()}/>)}
     <Toaster position="top-center" richColors duration={2200} visibleToasts={2}
       offset={{top:80}} mobileOffset={{top:"calc(70px + env(safe-area-inset-top))"}}
       containerAriaLabel="通知" toastOptions={{closeButtonAriaLabel:"通知を閉じる"}}/>

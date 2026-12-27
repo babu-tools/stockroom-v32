@@ -1,8 +1,8 @@
 import {useState} from "react";
-import {ArrowRight, Check, Copy, Mail, Minus, Plus, ShoppingCart, Trash2} from "lucide-react";
+import {ArrowRight, Check, Copy, Mail, Minus, Plus, Printer, ShoppingCart, Trash2} from "lucide-react";
 import {toast} from "sonner";
 import {type Line,type State,type Item,type Schedule, candidates, ordered, supplierName, quantity, jstDate,DAY,split,validWindow,noSchedule} from "../lib/domain.ts";
-import {arrivalGroups,orderMessage} from "../lib/orders.ts";
+import {arrivalGroups,orderMessage,supplierGroups,type ShoppingList} from "../lib/orders.ts";
 import {forgetInput, readInput, rememberInput} from "../lib/pending-input.ts";
 import {CheckField, type Props, Modal, Heading, Buttons, Confirm, Empty, matches, amount, names, QuantityDialog, itemMatcher, shortDate} from "./ui";
 import {ManualAdd} from "./manual-add";
@@ -114,13 +114,9 @@ function ReviewOrder({review,save,busy,close,done}: Props & {review:Review;close
     <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy||(!self&&!opened)} onClick={submit}><Check size={17}/>{lines.length}品目を{self?"注文済み":"送信済み"}にする</button></Buttons>
   </Modal>;
 }
-export function Orders(props:Props){
+export function Orders(props:Props & {list:ShoppingList;print:()=>void}){
   const {data,save,busy,filter,go}=props;
-  const items=new Map(data.items.map(i=>[i.id,i]));
-  const drafts=data.lines.filter(l=>l.status==="draft");
-  const visible=drafts.filter(l=>matches(filter,items.get(l.item_id)!.supplier_id));
-  const selected=visible.filter(l=>l.selected);
-  const stale=selected.filter(l=>l.units_per_case!==items.get(l.item_id)!.units_per_case);
+  const {items,visible,selected,stale}=props.list;
   const [q,setQ]=useState("");
   const [address,setAddress]=useState(false);
   const [review,setReview]=useState<Review|null>(null);
@@ -144,12 +140,7 @@ export function Orders(props:Props){
   async function resetDate(){
     if(!schedule.date||await save({action:"schedule",schedule:noSchedule()}))chooseDateAt(null);
   }
-  const groups=new Map<number|null,Line[]>();
-  for (const l of matching) {
-    const id=items.get(l.item_id)!.supplier_id;
-    if(!groups.has(id))groups.set(id,[]);
-    groups.get(id)!.push(l);
-  }
+  const groups=supplierGroups(data,items,matching);
   const blocked=busy || !selected.length || stale.length>0;
   function confirm(channel:Review["channel"]){
     if (channel==="mail" && !data.recipient) {setAddress(true);return}
@@ -167,17 +158,21 @@ export function Orders(props:Props){
     <ManualAdd {...props} add={id=>add([id],false)}/>
     <section className="panel">
       <Heading title="今回の買い物" count={visible.length}>
-        {!!matching.length&&<button className="link" disabled={busy}
-          onClick={()=>save({action:"select",ids:matching.map(l=>l.id),selected:!all})}>{q?"表示中を":"すべて"}{all?"解除":"選択"}</button>}
+        <button type="button" className="secondary shopping-print" disabled={blocked} onClick={props.print}
+          title="チェックした品目を発注元ごとにA4で印刷"><Printer size={16}/>{selected.length}品目を印刷</button>
       </Heading>
       {visible.length===0?<Empty>発注候補や手動追加から、買う品目を選んでください。</Empty>:
        <>
-        <div className="panel-search"><input type="search" aria-label="発注リストを検索" placeholder="追加済みの品目を絞り込む" value={q} onChange={e=>setQ(e.target.value)}/></div>
-        {hidden>0&&<p className="warning padded">検索で隠れている選択済みの{hidden}品目も含みます。<button className="link" onClick={()=>setQ("")}>全件表示</button></p>}
+        <div className="panel-search inline">
+          <input type="search" aria-label="発注リストを検索" placeholder="追加済みを絞り込む" value={q} onChange={e=>setQ(e.target.value)}/>
+          {!!matching.length&&<button className="link" disabled={busy}
+            onClick={()=>save({action:"select",ids:matching.map(l=>l.id),selected:!all})}>{q?"表示中を":"すべて"}{all?"解除":"選択"}</button>}
+        </div>
+        {hidden>0&&<p className="warning padded">印刷と注文には、検索で隠れたチェック済みの{hidden}品目も含みます。<button className="link" onClick={()=>setQ("")}>全件表示</button></p>}
         {!matching.length&&<Empty>検索に一致する品目がありません。</Empty>}
-        {[...groups.entries()].sort(([a],[b])=>supplierName(data,a).localeCompare(supplierName(data,b),"ja")).map(([id,lines])=>
+        {groups.map(({id,name,rows:lines})=>
           <div key={String(id)}>
-            <div className="group-title">{supplierName(data,id)}<small>{lines.filter(l=>l.selected).length} / {lines.length} 品目</small></div>
+            <div className="group-title">{name}<small>{lines.filter(l=>l.selected).length} / {lines.length} 品目</small></div>
             {lines.map(l=>{
               const i=items.get(l.item_id)!;
               const change=(delta:number)=>save({action:"quantity",id:l.id,cases:l.cases+delta,loose:l.loose});

@@ -1,9 +1,50 @@
-import { type Item, type Line, type Supplier, quantity, ordered } from "../lib/domain.ts";
+import {useLayoutEffect,useMemo,useRef,useState} from "react";
+import { type Item, type Line, type Supplier, type State, quantity, ordered } from "../lib/domain.ts";
+import {supplierGroups,type ShoppingList} from "../lib/orders.ts";
+import {measureShoppingPages,type PaperGroup} from "./shopping-pages.ts";
 function shortDate(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" }) : "—";
 }
 function printedDate(iso: string) {
   return new Date(iso).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+export function ShoppingReport({data,list,printedAt}:{data:State;list:ShoppingList;printedAt:string|null}) {
+  const {items,selected,stale}=list;
+  const groups=useMemo(()=>supplierGroups(data,items,selected).map(g=>({...g,total:g.rows.length})),[data,items,selected]);
+  const report=useRef<HTMLDivElement>(null);
+  const [layout,setLayout]=useState<{groups:PaperGroup[];at:string;pages:PaperGroup[][]}>();
+  const pages=layout?.groups===groups&&layout.at===printedAt?layout.pages:[groups];
+  useLayoutEffect(()=>{
+    if(!printedAt){setLayout(undefined);return}
+    if(!selected.length||stale.length||!report.current)return;
+    setLayout({groups,at:printedAt,pages:measureShoppingPages(report.current,groups)});
+  },[printedAt,groups,selected.length,stale.length]);
+  const date=printedDate(printedAt??new Date().toISOString());
+  return <div ref={report} className="print-report shopping-report">
+    {pages.map((page,index)=><div className="shopping-page" key={index}>
+    <header className="print-report-header"><h1>今回の買い物</h1><p>{selected.length}品目 · 印刷 {date}{pages.length>1&&" · "+(index+1)+" / "+pages.length+"ページ"}</p></header>
+    {stale.length>0?<p>入数が変更された品目があります。品目設定で保存し直してから印刷してください。</p>:
+      !selected.length?<p>印刷する品目にチェックを入れてください。</p>:
+      page.map(({id,name,rows,total})=><table className="print-supplier-table" key={String(id)}>
+        <colgroup><col className="shopping-check"/><col/><col className="shopping-qty"/></colgroup>
+        <thead>
+          <tr className="print-supplier-heading"><th colSpan={3}>{name}<span>全{total}品目</span></th></tr>
+          <tr><th scope="col">確認</th><th scope="col">品目名</th><th scope="col">注文数量</th></tr>
+        </thead>
+        <tbody>{rows.map(line=>{
+          const item=items.get(line.item_id)!;
+          const units=ordered(line);
+          return <tr key={line.id}>
+            <td><span className="shopping-box" aria-hidden="true"/></td>
+            <td>{item.name}</td>
+            <td><b>{quantity(units,line.units_per_case,item.unit_name)}</b>
+              {line.units_per_case>1&&line.cases>0&&<small>（計{units}{item.unit_name}）</small>}</td>
+          </tr>
+        })}</tbody>
+      </table>)}
+    </div>)}
+  </div>
 }
 function stockQuantity(item: Item) {
   const perCase = Math.max(1, item.units_per_case);

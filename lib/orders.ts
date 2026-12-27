@@ -1,4 +1,26 @@
 import {type State,type Line,type Item, ordered, quantity,supplierName, jstDate, arrivalDate} from "./domain.ts";
+import {matches} from "./item-search.ts";
+
+// Search hides rows on screen. Supplier scope and checkboxes determine both printing and ordering.
+export function shoppingList(data:State,filter:string) {
+  const items=new Map(data.items.map(i=>[i.id,i]));
+  const visible=data.lines.filter(l=>l.status==="draft"&&matches(filter,items.get(l.item_id)!.supplier_id));
+  const selected=visible.filter(l=>l.selected);
+  const stale=selected.filter(l=>l.units_per_case!==items.get(l.item_id)!.units_per_case);
+  return {items,visible,selected,stale};
+}
+export type ShoppingList=ReturnType<typeof shoppingList>;
+
+export function supplierGroups(data:State,items:Map<number,Item>,lines:Line[]) {
+  const groups=new Map<number|null,Line[]>();
+  for(const line of lines) {
+    const id=items.get(line.item_id)!.supplier_id;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id)!.push(line);
+  }
+  return [...groups].map(([id,rows])=>({id,rows,name:supplierName(data,id)}))
+    .sort((a,b)=>a.name.localeCompare(b.name,"ja"));
+}
 
 // Preview only the checked items. The saved dates are fixed when the order is confirmed.
 export function arrivalGroups(lines:Line[],items:Map<number,Item>,now:number) {
