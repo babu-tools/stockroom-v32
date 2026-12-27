@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {shoppingList,supplierGroups} from "../lib/orders.ts";
 import {itemMatcher} from "../lib/item-search.ts";
-import {shoppingPages} from "../app/shopping-pages.ts";
+import {shoppingPages,warehousePages} from "../app/print-pages.ts";
 import {step,run,item,add,order,receive,NOW} from "./helpers.mjs";
 import {createServer} from "vite";
 import {createElement} from "react";
@@ -126,4 +126,76 @@ test("長い商品名が混じる116行を複数ページに分けても行が�
   assert.ok(pages.length>1);
   assert.deepEqual(pages.flatMap(p=>p.flatMap(g=>g.rows)),rows);
   assert.ok(pages.every(([g])=>g.rows.length&&g.rows.reduce((n,r)=>n+heights[r.id],75)<=940));
+});
+
+const printStock=data=>render(PrintReport,{...data,printedAt});
+const paper=(...groups)=>({capacity:100,sizes:groups.map(rows=>({heading:10,rows}))});
+test("倉庫の印刷は短い表も発注元ごとに改ページし、未設定を最後にまとめる",()=>{
+  const s=run({action:"supplier",name:"B商事"},{action:"supplier",name:"A商事"},
+    {action:"supplier",name:"空の発注元"},item("品目B",0,{supplier_id:1}),item("品目A",0,{supplier_id:2}),
+    item("品目C",0,{supplier_id:2,kind:"store"}),item("品目D"));
+  const before=structuredClone(s);
+  const html=printStock(s);
+  const sheets=html.split('<div class="warehouse-page">').slice(1);
+  assert.equal(sheets.length,3);
+  assert.match(sheets[0],/A商事.+全2品目.+品目A.+品目C.+対象外/);
+  assert.match(sheets[1],/B商事.+全1品目.+品目B/);
+  assert.match(sheets[2],/発注元未設定.+全1品目.+品目D/);
+  for(const page of sheets){
+    assert.equal(count(page,/class="warehouse-supplier"/g),1);
+    assert.match(page,/在庫・最終発注一覧.+現在の倉庫在庫.+直近の発注.+発注の状態/);
+  }
+  assert.doesNotMatch(html,/空の発注元|今回の買い物|shopping-box/);
+  assert.deepEqual(s,before);
+  const css=readFileSync(new URL("../app/styles.css",import.meta.url),"utf8");
+  assert.match(css,/\.warehouse-page\+\.warehouse-page\{[^}]*page-break-before:always;break-before:page/);
+});
+test("解除した品目だけの発注元や空の在庫で余計なページを出さない",()=>{
+  const empty=run({action:"supplier",name:"旧発注元"},item("旧品目",0,{supplier_id:1}),{action:"archive",id:2});
+  assert.doesNotMatch(printStock(empty),/旧発注元|旧品目|warehouse-page|<table/);
+  assert.match(printStock(empty),/印刷する品目はありません/);
+  const html=printStock(step(empty,item("現行品目",7)));
+  assert.equal(count(html,/class="warehouse-page"/g),1);
+  assert.match(html,/全体 1品目.+現行品目.+7本/);
+});
+test("在庫数、到着待ち、受取済みと下書きの情報を業者別の用紙に残す",()=>{
+  const s=run({action:"supplier",name:"A販売"},item("試験商品1",2,{supplier_id:1}),
+    item("試験商品2"),item("試験商品3"),data=>add(data.items[0].id,data.items[1].id),order);
+  const received=step(s,receive(s.lines.find(l=>l.item_id===s.items[0].id).id));
+  const html=printStock(step(received,add(s.items[2].id)));
+  assert.match(html,/試験商品1.+12本（1ケース＋2本）.+全数受取済み/);
+  assert.match(html,/試験商品2.+到着待ち.+試験商品3.+発注リスト/);
+});
+test("業者が変わると用紙の残りを引き継がず、ちょうど収まる行を次ページに送らない",()=>{
+  const sizes=paper([10],[40,50],[45,45,30],[90]);
+  assert.deepEqual(warehousePages(sizes).map(p=>p.ends),[[1],[2],[2,3],[1]]);
+  assert.deepEqual(warehousePages(paper()),[]);
+});
+test("行間を詰めてページ数が減る業者だけに調整を適用する",()=>{
+  const normal=paper([20],[42,40,10],[70,50,40],[50,50,50]);
+  const compact=paper([15],[38,35,9],[66,47,38],[44,44,44]);
+  assert.deepEqual(warehousePages(normal,compact),[
+    {ends:[1],compact:false},{ends:[3],compact:true},
+    {ends:[1,3],compact:false},{ends:[2,3],compact:true},
+  ]);
+});
+test("1行が極端に高くても空白ページや重複を挟まない",()=>{
+  assert.deepEqual(warehousePages(paper([110,22,80,140],[200],[5,100,5])).map(p=>p.ends),[[1,2,3,4],[1],[1,2,3]]);
+});
+test("多数の発注元で改ページを繰り返しても品目の抜け・混入・重複がない",()=>{
+  const groups=Array.from({length:38},(_,i)=>Array.from({length:1+i*3},(_,j)=>14+(i*5+j*6)%55));
+  const normal=paper(...groups);
+  const tight=paper(...groups.map(rows=>rows.map(h=>h-4)));
+  const pages=warehousePages(normal,tight);
+  assert.equal(pages.length,groups.length);
+  for(const [i,{ends,compact}] of pages.entries()){
+    const {rows,heading}=(compact?tight:normal).sizes[i];
+    let from=0;
+    for(const end of ends){
+      assert.ok(end>from&&end<=rows.length);
+      assert.ok(rows.slice(from,end).reduce((sum,h)=>sum+h,heading)<=normal.capacity);
+      from=end;
+    }
+    assert.equal(from,groups[i].length);
+  }
 });

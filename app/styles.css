@@ -380,9 +380,10 @@ body[data-scroll-locked]{overflow:hidden}
   .app-shell,.shade,.sheet,[data-sonner-toaster]{display:none!important}
   .print-report{display:block!important;font-size:8pt;line-height:1.2}
   .shopping-page+.shopping-page{page-break-before:always;break-before:page}
+  .warehouse-page+.warehouse-page{page-break-before:always;break-before:page}
 }
 /* Leave room within A4's 190 × 278 mm content area for WebKit print scaling and margins. */
-.shopping-report.measure-shopping{
+.print-report.measure-print{
   display:block;visibility:hidden;position:fixed;top:0;left:0;width:176mm;height:250mm;overflow:hidden;pointer-events:none
 }
 /* Use the same type and spacing when measuring and when printing. */
@@ -408,6 +409,14 @@ body[data-scroll-locked]{overflow:hidden}
   .print-status.ordering{color:#775100;background:#fff3cd;border-color:#ddbd62}
   .print-status.received{color:#1d6547;background:#e5f5ec;border-color:#8dbca6}
   .print-status.cancelled{color:#4c5660;background:#f0f2f4;border-color:#bbc2c9}
+  .warehouse-report{font-family:Arial,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;font-size:8pt;line-height:1.2}
+  .warehouse-page .print-report-header,.warehouse-page thead{break-after:avoid;page-break-after:avoid}
+  .warehouse-page .print-supplier-table{margin-bottom:0}
+  .warehouse-supplier{display:flex;justify-content:space-between;align-items:baseline;gap:3mm;font-size:11pt}
+  .warehouse-supplier strong{min-width:0}
+  .warehouse-supplier span{min-width:45mm;flex:none;text-align:right;white-space:nowrap;font-size:8pt}
+  .measure-compact .print-item-row td,.warehouse-page.compact .print-item-row td{padding-block:.6mm}
+  .measure-compact .print-status,.warehouse-page.compact .print-status{padding-block:.5mm}
   .shopping-report{font-family:Arial,"Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;font-size:10.5pt!important;line-height:1.35;color:#172432}
   .shopping-report .print-report-header{break-after:avoid;page-break-after:avoid}
   .shopping-report .print-report-header h1{font-size:16pt}
