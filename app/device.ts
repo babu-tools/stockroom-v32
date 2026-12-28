@@ -4,6 +4,7 @@ import {store, storageError, type Snapshot} from "../lib/storage.ts";
 import {type State} from "../lib/domain.ts";
 import {type Save} from "./ui";
 import {storageKey} from "../lib/namespace.ts";
+import {createStorageProtection,type ProtectionState} from "../lib/storage-protection.ts";
 
 // Prepare offline play and check for updates even before opening the inventory.
 export function useOffline() {
@@ -38,6 +39,8 @@ export function useOffline() {
 
 export function useDevice() {
   const [snapshot,set]=useState<Snapshot|null>(null);
+  const [protectionState,setProtectionState]=useState<ProtectionState>("checking");
+  const [protection]=useState(()=>createStorageProtection(setProtectionState));
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const saving=useRef(false);
@@ -57,6 +60,7 @@ export function useDevice() {
   },[]);
   useEffect(()=>{
     void refresh();
+    void protection.check();
     const updateWhenIdle=()=>{
       if(document.querySelector('#stock-dialogs [role="dialog"]'))missedRefresh.current=true;
       else void refresh();
@@ -77,21 +81,26 @@ export function useDevice() {
         updateWhenIdle();
       }
     };
-    window.addEventListener("pageshow",wake);
-    document.addEventListener("visibilitychange",wake);
+    const resume=()=>{
+      if(document.visibilityState==="visible")void protection.check();
+      wake();
+    };
+    window.addEventListener("pageshow",resume);
+    document.addEventListener("visibilitychange",resume);
     const timer=setInterval(wake,5*60000);
     const update=setInterval(()=>tick(Date.now()),30000);
     return ()=>{
-      window.removeEventListener("pageshow",wake);
-      document.removeEventListener("visibilitychange",wake);
+      window.removeEventListener("pageshow",resume);
+      document.removeEventListener("visibilitychange",resume);
       clearInterval(timer);clearInterval(update);observer.disconnect();channel.current?.close();channel.current=null;
     };
-  },[refresh]);
+  },[refresh,protection]);
 
   const write=useCallback(async(fn:()=>Promise<Snapshot>,message?:string)=>{
     if(saving.current)return null;
     saving.current=true;
     setBusy(true);generation.current++;
+    protection.onSave();
     try{
       const result=await fn();
       set(result);setError("");
@@ -107,10 +116,10 @@ export function useDevice() {
       saving.current=false;setBusy(false);
       if(missedRefresh.current&&!document.querySelector('#stock-dialogs [role="dialog"]'))void refresh();
     }
-  },[refresh]);
+  },[refresh,protection]);
   const revision=snapshot?.data.revision??-1;
   const save:Save=(action,message,expected=revision)=>write(()=>store.act(action,expected),message);
   const restore=async(data:State|null,rev:number)=>!!(await write(()=>data?store.restore(data,rev):store.undoRestore(rev),
     data?"この端末にデータを復元しました。":"復元前のデータに戻しました。"));
-  return {snapshot,busy,save,restore,refresh,error,day};
+  return {snapshot,busy,save,restore,refresh,error,day,protection,protectionState};
 }

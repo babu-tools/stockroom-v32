@@ -1,5 +1,6 @@
 import {useState, type ChangeEvent} from "react";
-import {ArchiveRestore, Download, FileCheck2, ScanQrCode, Share2} from "lucide-react";
+import {ArchiveRestore, Download, FileCheck2, ScanQrCode, Share2, Shield, ShieldCheck} from "lucide-react";
+import type {ProtectionState} from "../lib/storage-protection.ts";
 import {InventoryError, supplierName, type State} from "../lib/domain.ts";
 import {backupDue,decodeBackup,encodeBackup,MAX_FILE,type Preview} from "../lib/backup.ts";
 import {Buttons, Confirm, Modal, localTime, type Props, isInstalled, InstallTip} from "./ui";
@@ -14,8 +15,31 @@ function Counts({data:s}:{data:State}) {
   </div>
 }
 
+const protectionCopy:Record<ProtectionState,[string,string,string?]>={
+  checking:["確認中","このブラウザの保護状態を確認しています。"],
+  protected:["保護済み","容量不足による自動削除を防ぎます。サイトデータを手動で消すと在庫も消えるため、バックアップも残してください。"],
+  unprotected:["未保護","空き容量が少ないときにブラウザが在庫を消さないよう、保護を申請できます。","保護を申請"],
+  requesting:["申請中","ブラウザの回答を待っています。このまま在庫を保存できます。"],
+  declined:["未保護","今回はブラウザが許可しませんでした。在庫の保存は続けられます。時間をおいて再申請してください。","保護を再申請"],
+  unsupported:["非対応","このブラウザでは保護を申請できません。端末の外にもバックアップを保存してください。"],
+  unknown:["確認できません","このブラウザの保護状態を確認できませんでした。バックアップも残してください。","保護を申請"],
+  failed:["申請できません","保護の申請に失敗しました。在庫の保存には影響しません。時間をおいて再申請してください。","保護を再申請"]
+};
+type ProtectionProps={protectionState:ProtectionState;requestProtection:()=>void};
+export function StorageProtection({protectionState,requestProtection}:ProtectionProps){
+  const [label,detail,action]=protectionCopy[protectionState];
+  const Icon=protectionState==="protected"?ShieldCheck:Shield;
+  return <section className="storage-guard" data-state={protectionState} aria-label="自動削除対策">
+    <div role="status" aria-atomic="true">
+      <div className="guard-heading"><Icon size={19} aria-hidden="true"/><h3>自動削除対策</h3><strong>{label}</strong></div>
+      <p className="fine">{detail}</p>
+    </div>
+    {action&&<button type="button" className="secondary stretch" onClick={requestProtection}>{action}</button>}
+  </section>
+}
+
 type FileInfo={file:File;at:string;rev:number};
-export function DataTools({data,save,busy,until,restore,close,ready}:Props & {
+export function DataTools({data,save,busy,until,restore,close,ready,protectionState,requestProtection}:Props & ProtectionProps & {
   until:number|null;restore:(s:State|null,rev:number)=>Promise<boolean>;close:()=>void;ready:boolean
 }){
   const [file,setFile]=useState<FileInfo|null>(null);
@@ -82,6 +106,7 @@ export function DataTools({data,save,busy,until,restore,close,ready}:Props & {
     {!data.items.length&&<InstallTip/>}
     <Counts data={data}/>
     <p className={backupDue(data)?"warning":"fine"}>{backupLabel(data)}　・　{ready?"オフライン利用可能":"オフライン準備中"}</p>
+    <StorageProtection protectionState={protectionState} requestProtection={requestProtection}/>
     <div className="block">
       <h3>QRで引き継ぐ</h3>
       <p className="fine">別の画面に表示した引き継ぎ用QRをカメラで読み取ります。復元を確定するまで在庫は変わりません。</p>

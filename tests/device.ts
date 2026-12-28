@@ -3,6 +3,7 @@ import {type State, DAY, initial, jstDate, noSchedule} from "../lib/domain.ts";
 import {type Action} from "../lib/inventory.ts";
 import {decodeBackup, encodeBackup} from "../lib/backup.ts";
 import {createStore} from "../lib/storage.ts";
+import {createStorageProtection,type ProtectionState} from "../lib/storage-protection.ts";
 const dbName="stockroom-qa-"+crypto.randomUUID();
 let now=Date.now();
 const db=createStore(dbName,()=>now);
@@ -113,6 +114,23 @@ async function run(){
   const final=(await other.load()).data;
   pass("目標達成時は自動の下書きだけ外し、在庫と別の未着注文を維持",final.items[1].warehouse_units===11&&
     final.items[1].target_units===10&&balance(final)===13&&final.lines.length===1&&JSON.stringify(final.lines[0])===JSON.stringify(originalLine));
+  // Check permission outcomes with test doubles, leaving real permissions alone.
+  const states:ProtectionState[]=[];
+  let respond!:(allowed:boolean)=>void,requests=0;
+  const response=new Promise<boolean>(resolve=>{respond=resolve});
+  const manager={persisted:async()=>false,persist:()=>++requests===1?response:Promise.resolve(true)};
+  const guard=createStorageProtection(next=>states.push(next),()=>manager);
+  await guard.check();
+  pass("確認だけでは権限申請も在庫の書き換えもしない",!requests&&states.at(-1)==="unprotected"&&(await load()).revision===final.revision);
+  guard.onSave();
+  const saved=await attempt({action:"setStock",itemId,units:6});
+  pass("保護申請中でも実数変更を確定し別接続で再取得",states.at(-1)==="requesting"&&(await other.load()).data.items[1].warehouse_units===6);
+  respond(false);
+  await response;
+  guard.onSave();
+  pass("拒否後の自動再申請なしで在庫と到着待ちを維持",requests===1&&states.at(-1)==="declined"&&JSON.stringify(await load())===JSON.stringify(saved));
+  await guard.request();
+  pass("手動の再申請が許可されても在庫や発注を変更しない",requests===2&&states.at(-1)==="protected"&&JSON.stringify((await other.load()).data)===JSON.stringify(saved));
   result.textContent=list.childElementCount+"件 合格";
 }
 run().catch(e=>{result.textContent="失敗 "+(e instanceof Error?e.name:"unknown")})

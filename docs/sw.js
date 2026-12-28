@@ -1,4 +1,4 @@
-const BUILD="7bde56410e7a854f", FILES=["assets/index-BWbNCkXM.css","assets/index-DKQqT_ga.js","assets/qr-worker-GCpS0Wyh.js","index.html","janken-180.png","janken-192.png","janken-512.png","janken.svg","manifest.webmanifest","qr-licenses.txt","shelf.svg"];
+const BUILD="1db078bc789342ca", FILES=["assets/index-Wf4vafCK.css","assets/index-juShda9E.js","assets/qr-worker-GCpS0Wyh.js","index.html","janken-180.png","janken-192.png","janken-512.png","janken.svg","manifest.webmanifest","qr-licenses.txt","shelf.svg"];
 // All URLs are relative to this installation. Nothing from IndexedDB enters the Cache API.
 const SCOPE = self.registration.scope;
 const PREFIX = "stockroom-shell:" + SCOPE + ":";

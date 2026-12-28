@@ -33,7 +33,7 @@ function startFilter(){
 }
 
 function Inventory({ready}:{ready:boolean}){
-  const {snapshot,busy,save,restore,refresh,error,day}=useDevice();
+  const {snapshot,busy,save,restore,refresh,error,day,protection,protectionState}=useDevice();
   const [page,setPage]=useState<Page>(startPage);
   const [scope,setScope]=useState(startFilter);
   const onFilter=(id:string)=>{
@@ -62,7 +62,7 @@ function Inventory({ready}:{ready:boolean}){
     try{sessionStorage.setItem(pageKey,name)}catch{/* Navigation still works without session storage. */}
     window.scrollTo({top:0,behavior:"instant"});
   };
-  const openData=()=>setManage(true);
+  const openData=()=>{void protection.check();setManage(true)};
   const print=()=>{
     flushSync(()=>updatePrint(new Date().toISOString()));
     try{window.print()}catch{updatePrint(null);toast.error("印刷画面を開けませんでした。端末の印刷設定をご確認ください。")}
@@ -104,6 +104,7 @@ function Inventory({ready}:{ready:boolean}){
             {page==="到着待ち"&&<Deliveries {...props} target={target}/>}
             {(page==="倉庫在庫"||page==="品目設定")&&<Products key={page} {...props} setup={page==="品目設定"} openNew={create} onDismiss={()=>setCreate(false)} onFilter={onFilter} print={print} manage={openData}/>}
             {manage&&<DataTools {...props} ready={ready} until={snapshot.undoUntil} close={()=>setManage(false)}
+              protectionState={protectionState} requestProtection={protection.request}
               restore={async(s,rev)=>{const ok=await restore(s,rev);if(ok)go("ホーム");return ok}}/>}
           </>}
         </div>
@@ -124,6 +125,7 @@ function Inventory({ready}:{ready:boolean}){
         <p>イオンなどで買った品目にチェックを入れ、数量を確認して注文済みにします。「品目設定」の「到着までの日数」から到着目安を自動計算します。配達日が決まっていれば「日時を指定」で選択した全品目に同じ日を設定できます。担当者へ頼むときはメール送信後に送信済みにします。</p>
         <h3>4　到着待ち</h3><p>目安の日を過ぎた未着の注文は赤く表示します。予定が決まったら「日時変更」で修正できます。届いた商品を確認して受け取ります。分納と欠品は「欠品・数量変更」で指定します。間違えたら「履歴・修正」から戻せます。受取後に在庫を動かしている場合は実数を確認してください。</p>
         <h3>5　バックアップ</h3><p>ほかの端末や旧版との自動同期はありません。端末の故障やサイトデータ削除に備え「データ管理」からファイルを保存します。</p>
+        <h3>6　自動削除対策</h3><p>在庫などを保存するときに、空き容量不足による自動削除から守るようブラウザに申請します。「データ管理」で保護の状態を確認し、必要に応じて再申請できます。サイトデータを手動で削除すると、保護済みでも在庫が消えます。</p>
         <p className="note">v32　{ready?"オフライン利用可能":"オフラインの準備が完了していません。接続した状態で再度お試しください。"}</p>
       </div>
     </Modal>}
