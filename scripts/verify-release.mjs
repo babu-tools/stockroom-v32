@@ -14,7 +14,7 @@ assert.deepEqual(precached,files.filter(p=>p!=="sw.js"&&p!=="_headers"));
 const hash=createHash("sha256").update(script.slice(build[0].length));
 for(const path of precached)hash.update(path).update(read(path));
 assert.equal(hash.digest("hex").slice(0,16),build[1]);
-const knownFiles=new Set(["index.html","sw.js","_headers","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png","shelf.svg","favicon.svg","qr-licenses.txt"]);
+const knownFiles=new Set(["index.html","sw.js","_headers","manifest.webmanifest","janken-180.png","janken-192.png","janken-512.png","shelf.svg","janken.svg","qr-licenses.txt"]);
 let requests=0,workers=0;
 for(const path of files){
   const worker=/^assets\/qr-worker-[\w-]+\.js$/.test(path);

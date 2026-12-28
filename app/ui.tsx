@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Dialog } from "radix-ui";
+import {CoverCorner} from "./entrance";
 import { Check, ChevronRight, Minus, Plus, X } from "lucide-react";
 import { quantity, split, type Item, type State } from "../lib/domain.ts";
 import type {Action} from "../lib/inventory.ts";
@@ -23,15 +24,19 @@ export function InstallTip(){
   </div>;
 }
 export function Modal({title,detail,onClose,children,wide=false,locked=false}:{title:string;detail?:string;onClose:()=>void;children:ReactNode;wide?:boolean;locked?:boolean}){
-  return <Dialog.Root open onOpenChange={v=>{if(!v&&!locked)onClose()}}><Dialog.Portal>
+  const host=typeof document!=="undefined"?document.getElementById("stock-dialogs"):null;
+  return <Dialog.Root open onOpenChange={v=>{if(!v&&!locked)onClose()}}><Dialog.Portal container={host}>
     <Dialog.Overlay className="shade"/>
-    <Dialog.Content className={"sheet"+(wide?" wide":"")} {...(!detail?{"aria-describedby":undefined}:{})} onOpenAutoFocus={e=>{
+    <Dialog.Content className="sheet-frame" {...(!detail?{"aria-describedby":undefined}:{})} onOpenAutoFocus={e=>{
       e.preventDefault();
       (e.currentTarget as HTMLElement | null)?.focus();
     }} onPointerDownOutside={e=>e.preventDefault()}>
+      <CoverCorner/>
+      <div className={"sheet"+(wide?" wide":"")}>
       <div className="sheet-title"><Dialog.Title>{title}</Dialog.Title><Dialog.Close className="icon" disabled={locked} aria-label="閉じる"><X/></Dialog.Close></div>
       {detail&&<Dialog.Description className="detail">{detail}</Dialog.Description>}
       {children}
+      </div>
     </Dialog.Content>
   </Dialog.Portal></Dialog.Root>
 }

@@ -1,16 +1,16 @@
 {
-  "name": "STOCKROOM v32 店舗在庫・発注管理",
-  "short_name": "STOCKROOM 32",
+  "name": "じゃんけん",
+  "short_name": "じゃんけん",
   "lang": "ja",
   "id": "/stockroom-v32/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f5f7fa",
-  "theme_color": "#11283e",
+  "background_color": "#71d5ff",
+  "theme_color": "#71d5ff",
   "icons": [
-    {"src":"./icon-192.png","sizes":"192x192","type":"image/png"},
-    {"src":"./icon-512.png","sizes":"512x512","type":"image/png"},
-    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+    {"src":"./janken-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"./janken-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"./janken-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
   ]
 }

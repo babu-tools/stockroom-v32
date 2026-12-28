@@ -44,8 +44,10 @@ function Scanner({review}:{review:(preview:Preview)=>void}){
     const controller=new AbortController();
     const {signal}=controller;
     const pause=()=>{
-      controller.abort();select(null);streaming(false);
+      controller.abort();select(null);streaming(false);validate(false);
     };
+    // Don't finish a scan or open a restore dialog behind the white screen.
+    window.addEventListener("stockroom:cover",pause,{signal});
     if(source==="camera"){
       if(document.hidden){pause();return}
       document.addEventListener("visibilitychange",()=>{if(document.hidden)pause()},{signal});
@@ -96,7 +98,7 @@ function Scanner({review}:{review:(preview:Preview)=>void}){
           fail(message(e));
         }
       }finally{
-        if(!signal.aborted){validate(false);pause()}
+        if(!signal.aborted)pause();
       }
     }
     void scan(source);

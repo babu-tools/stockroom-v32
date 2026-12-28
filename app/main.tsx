@@ -13,8 +13,9 @@ import {shoppingList} from "../lib/orders.ts";
 import {DataTools} from "./data";
 import {backupDue} from "../lib/backup.ts";
 import {storageKey} from "../lib/namespace.ts";
-import {useDevice} from "./device";
+import {useDevice,useOffline} from "./device";
 import "./styles.css";
+import {CoverCorner,Entrance} from "./entrance";
 
 const pages=[
   {name:"ホーム",icon:LayoutGrid,kicker:"OVERVIEW",heading:"今日の在庫と発注"},
@@ -31,8 +32,8 @@ function startFilter(){
   try{return sessionStorage.getItem(supplierKey)||"all"}catch{return "all"}
 }
 
-function App(){
-  const {snapshot,busy,save,restore,refresh,error,ready,day}=useDevice();
+function Inventory({ready}:{ready:boolean}){
+  const {snapshot,busy,save,restore,refresh,error,day}=useDevice();
   const [page,setPage]=useState<Page>(startPage);
   const [scope,setScope]=useState(startFilter);
   const onFilter=(id:string)=>{
@@ -89,6 +90,7 @@ function App(){
             <button className={"top-link"+(data&&backupDue(data)?" remind":"")} onClick={openData} disabled={!data||!!error} aria-label="データ管理"><DatabaseBackup size={17}/>データ管理</button>
             <button className="top-link" aria-label="使い方" onClick={()=>setHelp(true)}><CircleHelp size={17}/><span>使い方</span></button>
           </div>
+          <CoverCorner/>
         </header>
         <div className="content">
           <div className="page-heading"><div><div className="section-kicker">{active.kicker}</div><h1>{active.heading}</h1></div><span className="mobile-date">{date}</span></div>
@@ -110,6 +112,7 @@ function App(){
     </div>
     {help&&<Modal title="STOCKROOMの使い方" onClose={()=>setHelp(false)} wide>
       <div className="help">
+        <h3>じゃんけんと白い画面</h3><p>グー、グー、パーの順に押すと白い画面になります。右上の隅で在庫管理を開き、もう一度右上を押すと白い画面に戻ります。白い画面のほかの場所を押すとじゃんけんに戻ります。この操作にパスワード保護の機能はありません。</p>
         <h3>初めにホーム画面に追加</h3><p>iPhoneはSafariの共有メニュー、AndroidはChromeのメニューからホーム画面に追加します。追加したアイコンを開き、そちらで入力や移行をしてください。通常のブラウザと別々に保存される場合があります。</p>
         <h3>1　品目設定</h3><p>倉庫管理品は、在庫が「発注基準」を下回ると候補に出ます。「目標在庫数」は補充したい数です。基準3本、目標10本、在庫2本なら不足は8本。3本入りなら3ケースを提案し、入荷後は11本です。箱を使わない品目は入数を1にします。</p>
         <p>更新前の倉庫品は発注基準が目標の初期値です。「品目設定」で目標を変えられます。「実数変更」で現在庫を直せます。「店舗のみ」は毎回の発注ケース数を使います。</p>
@@ -126,6 +129,13 @@ function App(){
     </Modal>}
     {data&&!error&&(shopping?<ShoppingReport data={data} list={shopping} printedAt={printedAt}/>:
       <PrintReport items={data.items} lines={data.lines} suppliers={data.suppliers} printedAt={printedAt}/>)}
+  </>
+}
+
+function App(){
+  const ready=useOffline();
+  return <>
+    <Entrance><Inventory ready={ready}/></Entrance>
     <Toaster position="top-center" richColors duration={2200} visibleToasts={2}
       offset={{top:80}} mobileOffset={{top:"calc(70px + env(safe-area-inset-top))"}}
       containerAriaLabel="通知" toastOptions={{closeButtonAriaLabel:"通知を閉じる"}}/>
@@ -134,4 +144,4 @@ function App(){
 const root=createRoot(document.getElementById("root")!);
 // Do not load or display the inventory in an embedded page.
 root.render(window.self===window.top ? <App/> :
-  <p><a href="./" target="_blank" rel="noopener noreferrer">STOCKROOM v32 を開く</a></p>);
+  <p><a href="./" target="_blank" rel="noopener noreferrer">じゃんけんを開く</a></p>);

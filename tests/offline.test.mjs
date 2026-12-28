@@ -9,7 +9,7 @@ import {storageKey} from "../lib/namespace.ts";
 const source=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const scope="https://app.example.org/test/";
 const code=source("scripts/worker.js");
-const paths=["index.html","assets/main.js","assets/style.css","manifest.webmanifest","icon-192.png"];
+const paths=["index.html","assets/main.js","assets/style.css","manifest.webmanifest","janken-192.png"];
 function worker() {
   const events={}, cachesByName=new Map(), removed=[], urls=[];
   let claimed=false, online=true;
@@ -88,6 +88,14 @@ test("端末内保存エラーの案内に内部データを含めない",()=>{
 test("アプリの起動先・アイコン・権限と同一配信元の制限を確認",()=>{
  const m=JSON.parse(source('public/manifest.webmanifest'));
  assert.equal(m.display,"standalone");
+ assert.equal(m.name,"じゃんけん");assert.equal(m.short_name,m.name);
+ const html=source("index.html");
+ assert.match(html,/<title>じゃんけん<\/title>/);
+ assert.match(html,/name="apple-mobile-web-app-title" content="じゃんけん"/);
+ assert.match(html,/rel="apple-touch-icon" href="\.\/janken-180\.png"/);
+ assert.match(html,/rel="icon" href="\.\/janken\.svg"/);
+ assert.ok(m.icons.some(icon=>icon.purpose==="maskable"&&icon.sizes==="512x512"));
+ assert.equal(readFileSync(new URL("../public/janken-180.png",import.meta.url)).readUInt32BE(16),180);
  assert.equal(m.start_url,"./");assert.equal(m.scope,"./");
  for(const {src,sizes} of m.icons){
    const png=readFileSync(new URL("../public/"+src,import.meta.url));

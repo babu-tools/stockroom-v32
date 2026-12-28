@@ -35,6 +35,20 @@ test("画面を閉じた後にカメラが許可されても、映像を表示�
   assert.equal(video.srcObject,null);
   assert.equal(track.stops,1);
 });
+test("画面を白くした時点でカメラを止め、解析中の結果も反映しない",async t=>{
+  const {track,video,stream,signal}=device(t);
+  let scanned=false;
+  await scanCamera(video,async()=>{
+    assert.equal(video.srcObject,stream);
+    signal.abort();
+    assert.equal(track.stops,1);
+    assert.equal(video.srcObject,null);
+    scanned=true;
+    return "after-cover";
+  },signal.signal,unused,()=>{});
+  assert.equal(scanned,true);
+  assert.equal(track.stops,1);
+});
 test("カメラを拒否しても画像の選択方法を案内し、内部エラーを表示しない",async t=>{
   const {video,signal}=device(t,async()=>{throw Error("internal failure")});
   await assert.rejects(scanCamera(video,unused,signal.signal,unused,unused),e=>e.message.includes("QR画像")&&!e.message.includes("internal"));

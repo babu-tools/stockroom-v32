@@ -113,7 +113,7 @@ export async function scanCamera(video:HTMLVideoElement,decode:Decoder,signal:Ab
         if(!signal.aborted&&raw&&await accept(raw))return;
         lastImage=Date.now();
       }
-      await delay(160);
+      if(!signal.aborted)await delay(160);
     }
   }finally{
     signal.removeEventListener("abort",stop);
