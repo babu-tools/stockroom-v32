@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {ArrowRight, Check, Copy, Mail, Minus, Plus, Printer, ShoppingCart, Trash2} from "lucide-react";
 import {toast} from "sonner";
-import {type Line,type State,type Item,type Schedule, candidates, ordered, supplierName, quantity, jstDate,DAY,split,validWindow,noSchedule} from "../lib/domain.ts";
+import {type Line,type State,type Item,type Schedule, candidates, ordered, supplierName, quantity, jstDate,DAY,split,validWindow,noSchedule,stockPlan,MAX_ORDER_CASES} from "../lib/domain.ts";
 import {arrivalGroups,orderMessage,supplierGroups,type ShoppingList} from "../lib/orders.ts";
 import {forgetInput, readInput, rememberInput} from "../lib/pending-input.ts";
 import {CheckField, type Props, Modal, Heading, Buttons, Confirm, Empty, matches, amount, names, QuantityDialog, itemMatcher, shortDate} from "./ui";
@@ -52,13 +52,46 @@ export function CandidateList({rows,add,busy,data}: {rows:Item[];add:(ids:number
       {rows.length>1&&<button className="secondary" disabled={busy} onClick={()=>add(rows.map(i=>i.id))}><Plus size={15}/>まとめて追加</button>}
     </Heading>
     {rows.length===0&&<Empty>発注基準を下回っている未発注の品目はありません。</Empty>}
-    {rows.map(i=><div key={i.id} className="row candidate">
+    {rows.map(i=>{
+      const plan=stockPlan(i);
+      return <div key={i.id} className="row candidate">
       <div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(data,i.supplier_id)}</div>
-        <div className="sub">在庫 {amount(i)} · 基準 {i.reorder_line_units}{i.unit_name}未満</div></div>
-      <span className="tag">{amount(i,i.fixed_order_cases*i.units_per_case)}</span>
+        <div className="sub">在庫 {plan.stock}{i.unit_name} · 基準 {i.reorder_line_units}{i.unit_name}未満</div>
+        <div className="sub stock-goal">目標 {plan.target}{i.unit_name} · 入荷後 {plan.after}{i.unit_name}</div></div>
+      <span className="tag">{amount(i,plan.units)}</span>
       <button className="secondary" disabled={busy} aria-label={i.name+"を発注リストに追加"} onClick={()=>add([i.id])}><Plus size={16}/>追加</button>
-    </div>)}
+    </div>})}
   </section>;
+}
+export function Forecast({item:i,line:l,suggestion=false}:{item:Item;line:Line;suggestion?:boolean}) {
+  if(i.kind!=="warehouse")return null;
+  const plan=stockPlan(i,l);
+  return <>
+    <div className="sub stock-goal">在庫 {plan.stock}{i.unit_name} · 目標 {plan.target}{i.unit_name} · <b>{l.status==="draft"&&!l.selected&&"選択時の"}入荷後 {plan.after}{i.unit_name}</b></div>
+    {suggestion&&!l.auto_cases&&<div className="sub">{plan.cases?"自動なら "+amount(i,plan.suggested):"目標に達しています"}</div>}
+  </>;
+}
+
+function OrderMode({item:i,line:l,save,busy,revision}:{item:Item;line:Line;revision:number}&Pick<Props,"save"|"busy">) {
+  const [confirmAt,setConfirmAt]=useState<number|null>(null);
+  const automatic=!!l.auto_cases;
+  function change(next:boolean) {
+    if(next===automatic)return;
+    if(next&&!stockPlan(i).cases){setConfirmAt(revision);return}
+    void save({action:"orderMode",id:l.id,automatic:next},next?"目標在庫数から自動計算しました。":"現在の注文数を手動で固定しました。",revision);
+  }
+  return <>
+    <div className="order-mode" role="group" aria-label={i.name+"の数量設定"}>
+      <button type="button" aria-pressed={automatic} disabled={busy} onClick={()=>change(true)}>自動</button>
+      <button type="button" aria-pressed={!automatic} disabled={busy} onClick={()=>change(false)}>手動</button>
+    </div>
+    {confirmAt!==null&&<Confirm title="自動に切り替えますか？" yes="自動にして外す" busy={busy} cancel={()=>setConfirmAt(null)}
+      onConfirm={async()=>{
+        if(await save({action:"orderMode",id:l.id,automatic:true},"発注リストから外しました。",confirmAt))setConfirmAt(null);
+      }}>
+      <p>{i.name}はすでに目標在庫数に達しています。自動にすると、この下書きはリストから外れます。在庫数は変わりません。</p>
+    </Confirm>}
+  </>;
 }
 function Address({data,save,busy,close}:Props & {close:()=>void}){
   const [email,set]=useState(data.recipient);
@@ -96,7 +129,8 @@ function ReviewOrder({review,save,busy,close,done}: Props & {review:Review;close
         </div>
         {rows.map(l=>{
           const i=items.get(l.item_id)!;
-          return <div key={l.id} className="row compact"><div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(state,i.supplier_id)} ・ 1ケース {i.units_per_case}{i.unit_name}</div></div><b>{amount(i,ordered(l))}</b></div>
+          return <div key={l.id} className="row compact"><div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(state,i.supplier_id)} ・ 1ケース {i.units_per_case}{i.unit_name}</div>
+            <Forecast item={i} line={l}/></div><b>{amount(i,ordered(l))}</b></div>
         })}
       </div>)}<p className="fine">在庫は受取時に反映します。</p></>:
       <>
@@ -133,6 +167,7 @@ export function Orders(props:Props & {list:ShoppingList;print:()=>void}){
     return match(i.name,supplierName(data,i.supplier_id));
   });
   const schedule=data.schedule;
+  const editing=edit&&items.get(edit.l.item_id);
   const [choosingAt,chooseDateAt]=useState<number|null>(null);
   const specified=choosingAt===data.revision||schedule.date!==null;
   const now=Date.now();
@@ -178,18 +213,22 @@ export function Orders(props:Props & {list:ShoppingList;print:()=>void}){
               const change=(delta:number)=>save({action:"quantity",id:l.id,cases:l.cases+delta,loose:l.loose});
               return <div className={"row draft"+(l.selected?"":" unchecked")} key={l.id}>
                 <CheckField label={i.name+"を注文対象にする"} value={l.selected} disabled={busy} change={v=>save({action:"select",ids:[l.id],selected:v})}/>
-                <div className="grow"><strong>{i.name}</strong><div className="sub">1ケース {l.units_per_case}{i.unit_name} · {i.kind==="warehouse"?"在庫 "+amount(i):"店舗のみ"}</div></div>
-                <div className="stepper">
-                  <button aria-label={i.name+"を1ケース減らす"} disabled={busy||l.cases===(l.loose?0:1)} onClick={()=>change(-1)}><Minus size={16}/></button>
-                  <button className="edit-qty" aria-label={i.name+"の数量を編集"} onClick={()=>setEdit({l,rev:data.revision})}>{quantity(ordered(l),l.units_per_case,i.unit_name)}</button>
-                  <button aria-label={i.name+"を1ケース増やす"} disabled={busy||l.cases>=10000} onClick={()=>change(1)}><Plus size={16}/></button>
+                <div className="grow"><strong>{i.name}</strong><div className="sub">1ケース {l.units_per_case}{i.unit_name}{i.kind==="store"&&" · 店舗のみ"}</div>
+                  <Forecast item={i} line={l} suggestion/></div>
+                <div className="draft-controls">
+                  {i.kind==="warehouse"&&<OrderMode item={i} line={l} save={save} busy={busy} revision={data.revision}/>}
+                  <div className="stepper">
+                    <button aria-label={i.name+"を1ケース減らす"} disabled={busy||l.cases===(l.loose?0:1)} onClick={()=>change(-1)}><Minus size={16}/></button>
+                    <button className="edit-qty" aria-label={i.name+"の数量を編集"} disabled={busy} onClick={()=>setEdit({l,rev:data.revision})}>{quantity(ordered(l),l.units_per_case,i.unit_name)}</button>
+                    <button aria-label={i.name+"を1ケース増やす"} disabled={busy||l.cases>=MAX_ORDER_CASES} onClick={()=>change(1)}><Plus size={16}/></button>
+                  </div>
                 </div>
                 <button className="icon" aria-label={i.name+"をリストから外す"} disabled={busy} onClick={()=>setEdit({l,rev:data.revision,remove:true})}><Trash2 size={16}/></button>
               </div>
             })}
           </div>)}
         <div className="padded order-options">
-          <p className="fine">数量をタップするとバラでも指定できます。チェックを外した品目はリストに残ります。</p>
+          <p className="fine">数量をタップするとバラでも指定できます。数量を変えると手動になり、「自動」で目標までの不足分を再計算します。チェックを外した品目は注文対象から外れます。</p>
           {stale.length>0&&<p className="warning">入数が変わりました。品目設定で保存し直してください。{stale.map(l=>items.get(l.item_id)?.name).join("、")}</p>}
           {specified?<div className="when">
             <div className="pair"><strong>選択した全品目に指定</strong>
@@ -220,7 +259,9 @@ export function Orders(props:Props & {list:ShoppingList;print:()=>void}){
         if(await save({action:"remove",id:edit.l.id},"リストから外しました。",edit.rev))setEdit(null)
       }}><p>{items.get(edit.l.item_id)?.name}を外します。基準を下回る倉庫品は発注候補に戻ります。</p></Confirm>:
       <QuantityDialog title="注文数を変更" submit="変更を保存" name={items.get(edit.l.item_id)?.name||""} per={edit.l.units_per_case}
-        unit={items.get(edit.l.item_id)?.unit_name||"個"} max={10001*edit.l.units_per_case-1} initial={ordered(edit.l)}
+        unit={editing?.unit_name||"個"} max={(MAX_ORDER_CASES+1)*edit.l.units_per_case-1} initial={ordered(edit.l)}
+        stockBefore={editing?.kind==="warehouse"?editing.warehouse_units:undefined} selected={edit.l.selected}
+        notice={edit.l.auto_cases?"保存すると手動になり、指定した数量を維持します。":undefined}
         save={units=>save({action:"quantity",id:edit.l.id,...split(units,edit.l.units_per_case)},"注文数を変更しました。",edit.rev)}
         restored={edit.restored} remember={q=>rememberInput(edit.rev,{type:"quantity",id:edit.l.id,...q})}
         close={()=>{forgetInput();setEdit(null)}} busy={busy}/>)}

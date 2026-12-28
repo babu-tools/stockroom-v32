@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const DAY = 86_400_000;
 export const RETAIN = 30 * DAY;
+export const MAX_ORDER_CASES = 1_000_000;
 export const jstDate = (t = Date.now()) => new Date(t + 9 * 3_600_000).toISOString().slice(0, 10);
 export const arrivalDate = (orderedAt:number, leadDays:number) => jstDate(orderedAt + leadDays * DAY);
 export function isDay(value: string) {
@@ -34,14 +35,14 @@ export const supplierSchema = z.object({id, name:name(80)}).strict();
 export const itemInput = z.object({
   name: name(100), supplier_id: id.nullable(), kind: z.enum(["warehouse","store"]),
   unit_name:name(12), units_per_case:id.max(100000), fixed_order_cases:id.max(10000),
-  reorder_line_units:num.max(1000000), lead_days:num.max(365)
+  reorder_line_units:num.max(1000000), target_units:num.max(1000000).optional(), lead_days:num.max(365)
 }).strict();
 export const itemSchema = itemInput.extend({
   id, active:flag, warehouse_units:num, inventory_revision:num
 });
 export const baseLine = z.object({
   id, item_id:id, batch_id:name(160).nullable(),
-  cases:num.max(10000), units_per_case:id.max(100000), received_units:num, cancelled_units:num,
+  cases:num.max(MAX_ORDER_CASES), auto_cases:flag.default(0), units_per_case:id.max(100000), received_units:num, cancelled_units:num,
   status:z.enum(["draft","sent","closed"]), sent_at:iso.nullable(), due_date:date.nullable(),
   hidden_at:iso.nullable(), item_name:name(100).nullable(), unit_name_at_order:name(12).nullable(),
   supplier_id_at_order:id.nullable(), supplier_name:name(100).nullable(),
@@ -81,6 +82,27 @@ export function initial(now = Date.now()): State {
 }
 export const ordered = (l: Line) => l.cases*l.units_per_case + l.loose;
 export const remaining = (l: Line) => ordered(l)-l.received_units-l.cancelled_units;
+type StockSettings=Pick<Item,"kind"|"warehouse_units"|"reorder_line_units"|"target_units"|"units_per_case">;
+export function targetUnits(i:Pick<StockSettings,"kind"|"target_units"|"reorder_line_units">) {
+  return i.kind==="warehouse" ? i.target_units??i.reorder_line_units : 0;
+}
+export function requiredCases(target:number,stock:number,per:number) {
+  return per>0 ? Math.max(0,Math.ceil((target-stock)/per)) : 0;
+}
+// The reorder point controls eligibility. The target controls how much to buy.
+export function suggestedCases(i:StockSettings) {
+  return requiredCases(targetUnits(i),i.warehouse_units,i.units_per_case);
+}
+// For a partial delivery the received portion is already in the stock balance.
+// Pass the proposed pack only when previewing an edit to an unsent draft.
+export function stockPlan(i:StockSettings,line?:Line) {
+  const stock=i.warehouse_units, target=targetUnits(i), cases=suggestedCases(i);
+  const suggested=cases*i.units_per_case;
+  const units=line?.status==="sent" ? remaining(line)
+    : line?.status==="draft" ? (line.auto_cases?suggested:ordered(line))
+    : stock<i.reorder_line_units?suggested:0;
+  return {stock,target,cases,suggested,units,after:stock+units};
+}
 export const split = (units:number, per:number) => ({cases:Math.floor(units/per),loose:units%per});
 export function quantity(units:number, per:number, unit:string) {
   if (per === 1 || units < per) return units + unit;
@@ -111,6 +133,10 @@ export function checked(raw:unknown):State {
   ensure(new Set(s.suppliers.map(t=>t.name)).size===s.suppliers.length, "同名の発注元があります。");
   ensure(validWindow(s.schedule) && (!s.schedule.start||s.schedule.date), "配達日時を確認してください。");
   for (const i of items.values()) {
+    // Normalize missing fields on the parsed copy. Opening an old database must
+    // neither change its revision nor overwrite its quantities or stock ledger.
+    i.target_units??=targetUnits(i);
+    ensure(i.kind==="warehouse"?i.target_units>=i.reorder_line_units:i.target_units===0,"目標在庫数を確認してください。");
     ensure(i.supplier_id===null || suppliers.has(i.supplier_id),"品目の発注元が見つかりません。");
     ensure((i.active && i.kind==="warehouse") || !i.warehouse_units,"倉庫管理の対象外に在庫があります。旧版で確認してください。");
   }
@@ -118,6 +144,8 @@ export function checked(raw:unknown):State {
   for (const l of lines.values()) {
     const i=items.get(l.item_id);
     ensure(i && (i.active || l.status==="closed"),"有効な品目のない注文があります。");
+    if(l.auto_cases) ensure(l.status==="draft" && i.kind==="warehouse" && l.loose===0 &&
+      l.units_per_case===i.units_per_case && l.cases===suggestedCases(i),"自動計算の発注数が在庫設定と一致しません。");
     ensure(ordered(l)>0 && l.loose<l.units_per_case && remaining(l)>=0,"発注数と受取数が一致しません。");
     ensure(validWindow({...l,date:l.due_date}) && (!l.start || l.due_date), "配達時間が不正です。");
     if (l.status==="draft") {

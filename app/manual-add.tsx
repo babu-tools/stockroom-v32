@@ -1,6 +1,7 @@
 import {useLayoutEffect,useRef,useState} from "react";
 import {ChevronDown, Plus, Search, X} from "lucide-react";
 import {manualResults} from "../lib/item-search.ts";
+import {stockPlan} from "../lib/domain.ts";
 import {amount,Empty,type Props} from "./ui";
 
 const pageSize=8;
@@ -58,11 +59,13 @@ export function ManualAdd({data,filter,busy,go,add}:Pick<Props,"data"|"filter"|"
         {!results.length&&<Empty>{query.trim()?"該当する品目がありません。短い言葉でもう一度探してください。":"表示できる品目がありません。"}</Empty>}
         {results.slice(0,limit).map(({item:i,supplier,inDraft,pending,canAdd})=>{
           const kind=i.kind==="store"?"店舗のみ":"倉庫管理";
+          const plan=i.kind==="warehouse"&&canAdd?stockPlan(i):null;
           return <div key={i.id} className="row manual-row">
             <div className="grow">
               <strong>{i.name}</strong>
               <div className="sub">{supplier} ・ {kind}{i.kind==="store"&&pending&&"（到着待ちあり）"}</div>
               <div className="sub">1ケース {i.units_per_case}{i.unit_name}{i.kind==="warehouse"&&" ・ 在庫 "+amount(i)}</div>
+              {plan&&<div className="sub stock-goal">目標 {plan.target}{i.unit_name} · {plan.cases?"自動で "+amount(i,plan.suggested):"手動で "+amount(i,i.units_per_case)}</div>}
             </div>
             <div aria-live="polite">
               {canAdd?<button type="button" className="secondary" disabled={busy}

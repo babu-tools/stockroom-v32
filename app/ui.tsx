@@ -74,10 +74,11 @@ export function QuantityFields({per,unit,value,change,label="",max=Number.MAX_SA
     </div>}
   </div>;
 }
-export function QuantityDialog({title,name,initial,per,unit,max,allowZero,notice,submit,busy,save,close,restored,remember}:{
+export function QuantityDialog({title,name,initial,per,unit,max,allowZero,notice,submit,busy,save,close,restored,remember,stockBefore,selected=true}:{
   title:string;name:string;initial:number;per:number;unit:string;max:number;allowZero?:boolean;notice?:string;submit:string;busy:boolean;
   save:(q:number)=>Promise<unknown>;close:()=>void;
   restored?:{cases:number;loose:number};remember?:(q:{cases:number;loose:number})=>void;
+  stockBefore?:number;selected?:boolean;
 }){
   const [value,set]=useState(()=>restored??split(initial,per));
   const units=value.cases*per+value.loose;
@@ -87,7 +88,8 @@ export function QuantityDialog({title,name,initial,per,unit,max,allowZero,notice
       {notice&&<p className="note">{notice}</p>}
       {restored&&<p className="note">入力途中の数量です。内容を確認してから保存してください。</p>}
       <QuantityFields per={per} unit={unit} value={value} change={q=>{set(q);remember?.(q)}} max={max} disabled={busy}/>
-      <p className={valid?"fine":"warning"}>{valid?"合計 "+units+unit:"数量を確認してください。"}</p>
+      <p className={valid?"fine":"warning"} aria-live="polite">{valid?"合計 "+units+unit:"数量を確認してください。"}
+        {valid&&stockBefore!==undefined&&<b>　{!selected&&"選択時の"}入荷後 {stockBefore+units}{unit}</b>}</p>
       <Buttons cancel={close} busy={busy}><button className="primary" disabled={!valid||busy}>{submit}</button></Buttons>
     </form>
   </Modal>;

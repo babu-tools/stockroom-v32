@@ -18,7 +18,7 @@ function pass(name:string,ok:boolean) {
 const load=async()=> (await db.load()).data;
 async function attempt(a:Action){return (await db.act(a,(await load()).revision)).data}
 function balance(s:State){return s.items[0].warehouse_units}
-const add:Action={action:"item",details:{name:"検証用の牛乳",kind:"warehouse",unit_name:"本",supplier_id:null,reorder_line_units:3,units_per_case:10,fixed_order_cases:1,lead_days:1},stock:2};
+const add={action:"item",details:{name:"検証用の牛乳",kind:"warehouse",unit_name:"本",supplier_id:null,reorder_line_units:3,units_per_case:10,fixed_order_cases:1,lead_days:1},stock:2} satisfies Action;
 const schedule={date:jstDate(now),start:"12:00",end:"14:00"};
 async function run(){
   pass("空の端末で初期化",(await load()).revision===0);
@@ -95,6 +95,24 @@ async function run(){
   const afterAuto=(await other.load()).data;
   pass("注文を確定した日の翌日が到着目安、受取前は在庫不変",afterAuto.lines[0].due_date===jstDate(now+DAY)&&
     afterAuto.lines[0].start===null&&sentAuto.revision===afterAuto.revision&&balance(afterAuto)===13);
+  const originalLine=afterAuto.lines[0];
+  const second=await attempt({action:"item",details:{...add.details,name:"検証用の箱",units_per_case:3,target_units:10},stock:2});
+  const itemId=second.items[1].id;
+  const added=await attempt({action:"add",ids:[itemId],onlyCandidates:true});
+  const line=added.lines[0];
+  pass("不足8本で3本入り3ケースを自動保存",line.auto_cases===1&&line.cases===3);
+  await other.act({action:"setStock",itemId,units:7},added.revision);
+  const updated=await load();
+  pass("実数変更と下書きの再計算を一緒に保存",updated.items[1].warehouse_units===7&&updated.lines[0].cases===1&&updated.lines[0].auto_cases===1);
+  const manual=await attempt({action:"quantity",id:line.id,cases:3,loose:1});
+  await other.act({action:"orderMode",id:line.id,automatic:true},updated.revision).catch(()=>{});
+  const held=await attempt({action:"setStock",itemId,units:11});
+  pass("古い画面からの切り替えを拒否し、目標を超えても手動数量を維持",manual.revision+1===held.revision&&
+    held.lines[0].cases===3&&held.lines[0].loose===1&&held.lines[0].auto_cases===0);
+  await attempt({action:"orderMode",id:line.id,automatic:true});
+  const final=(await other.load()).data;
+  pass("目標達成時は自動の下書きだけ外し、在庫と別の未着注文を維持",final.items[1].warehouse_units===11&&
+    final.items[1].target_units===10&&balance(final)===13&&final.lines.length===1&&JSON.stringify(final.lines[0])===JSON.stringify(originalLine));
   result.textContent=list.childElementCount+"件 合格";
 }
 run().catch(e=>{result.textContent="失敗 "+(e instanceof Error?e.name:"unknown")})

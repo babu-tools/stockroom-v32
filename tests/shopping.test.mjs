@@ -61,7 +61,7 @@ test("メール本文の宛先・件名・記号・バラ数に欠落がない",
   assert.equal(mail.searchParams.get("body"),body);
   assert.match(subject,/複数の発注元/);
   assert.match(body,/【A & B】牛乳 #1　7本/);
-  assert.match(body,/【C】酢 & みりん　1本/);
+  assert.match(body,/【C】酢 & みりん　10本（1ケース 1本）/);
   const one=orderMessage(s,s.lines.filter(l=>l.item_id===4));
   assert.ok(!one.body.includes("牛乳"));
 });

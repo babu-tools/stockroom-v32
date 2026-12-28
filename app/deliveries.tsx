@@ -4,7 +4,7 @@ import { type Line, type State, type Schedule, type OrderEvent, lineQty, remaini
 import { undoProblem, type Receipt } from "../lib/inventory.ts";
 import { deliveries, type Delivery } from "../lib/orders.ts";
 import { Buttons, CheckField, Confirm, Empty, Heading, localTime, matches, Modal, type Props, QuantityFields, shortDate } from "./ui";
-import {DatePicker} from "./orders";
+import {DatePicker, Forecast} from "./orders";
 
 export function dueLabel(d:string) {
   const day=jstDate();
@@ -135,6 +135,7 @@ export function Deliveries(props:Props & {target?:string}){
   const [remove,setRemove]=useState<{ids:number[];name:string;rev:number}|null>(null);
   const visible=data.lines.filter(l=>matches(filter,l.supplier_id_at_order));
   const groups=deliveries(visible);
+  const items=new Map(data.items.map(i=>[i.id,i]));
   const completed=visible.filter(l=>l.status==="closed");
   const history=completed.filter(l=>!!l.hidden_at===(tab==="hidden")).sort((a,b)=>Date.parse(b.completed_at!)-Date.parse(a.completed_at!));
   function inspect(l:Line){setDetail({l,state:data})}
@@ -157,7 +158,8 @@ export function Deliveries(props:Props & {target?:string}){
         {g.lines.map(l=><div className="row receive-row" key={l.id}>
           <div className="grow"><strong>{l.item_name}</strong>
             {g.label!==l.supplier_name&&<div className="sub">{l.supplier_name}</div>}
-            <div className="sub">発注 {lineQty(l)} ・ 受取済み {lineQty(l,l.received_units)}</div></div>
+            <div className="sub">発注 {lineQty(l)} ・ 受取済み {lineQty(l,l.received_units)}</div>
+            <Forecast item={items.get(l.item_id)!} line={l}/></div>
           <span className="tag">未着 {lineQty(l,remaining(l))}</span>
           <button className="link" onClick={()=>inspect(l)}>履歴・修正</button>
           {g.lines.length>1&&<button className="secondary" onClick={()=>setRequest({group:{...g,lines:[l]},rev:data.revision})}>個別受取</button>}

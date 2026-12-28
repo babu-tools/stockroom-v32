@@ -10,7 +10,7 @@ const sample=()=>run(
   {action:"supplier",name:"東の倉庫"},{action:"supplier",name:"西のショップ"},
   item("お徳用 ラップ ３０cm",0,{supplier_id:1}),
   item("お徳用 ラップ ３０cm",0,{supplier_id:2,kind:"store"}),
-  item("食品用ラップ 22cm",0,{supplier_id:1}),
+  item("食品用ラップ 22cm",0,{supplier_id:1,target_units:21}),
   item("ＡＢＣ・クリーナー 250ｍＬ",0,{kind:"store"}),
   item("試験品-B12",0,{supplier_id:2})
 );
@@ -97,7 +97,8 @@ test("指定済みの配達日時、発注数、在庫、注文先に検索の�
   assert.deepEqual(next.schedule,arrive);
   assert.deepEqual(next.items,s.items);
   assert.deepEqual(next.lines[1],s.lines[0]);
-  assert.equal(next.lines[0].cases,s.items.find(i=>i.id===5).fixed_order_cases);
+  assert.equal(next.lines[0].cases,3);
+  assert.equal(next.lines[0].auto_cases,1);
   assert.equal(next.lines[0].status,"draft");
 });
 test("表示件数を超える登録でも全件から検索し、数字は自然な順に並べる",()=>{

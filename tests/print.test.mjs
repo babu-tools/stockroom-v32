@@ -42,7 +42,8 @@ test("注文数量をケースとバラで表示し、入数1・バラだけ・�
   const html=markup(sample());
   assert.ok(html.includes("商品甲</td><td><b>2ケース＋3本</b><small>（計23本）</small>"));
   assert.ok(html.includes("商品乙</td><td><b>6本</b></td>"));
-  assert.ok(html.includes("商品丙</td><td><b>1本</b></td>"));
+  assert.ok(html.includes("商品丙</td><td><b>10本</b></td>"));
+  assert.match(markup(run(item("一点",0,{units_per_case:1,reorder_line_units:1}),add(1))),/一点<\/td><td><b>1本<\/b>/);
   assert.match(markup(run(item("単位試験",0,{unit_name:"枚",units_per_case:12}),add(1))),/1ケース<\/b><small>（計12枚）/);
 });
 test("発注元の絞り込みを反映し、文字検索で隠れていても選択中なら同じ対象を注文・印刷",()=>{
@@ -91,6 +92,21 @@ test("倉庫の在庫表では従来どおり全品目を出し、買い物の�
   assert.match(html,/対象外の商品/);
   assert.match(html,/現在の倉庫在庫/);
   assert.doesNotMatch(html,/今回の買い物|shopping-box/);
+});
+test("倉庫印刷は目標のバラ数を表示し、手動数量・未着数・店舗の固定発注数を分ける",()=>{
+  const data=run(item("倉庫品",3,{reorder_line_units:4,target_units:10,units_per_case:3,fixed_order_cases:6}),
+    item("店頭品",0,{kind:"store",fixed_order_cases:2}),add(1));
+  const paper=s=>render(PrintReport,{...s,printedAt});
+  const html=paper(data);
+  assert.match(html,/目標在庫数/);
+  assert.doesNotMatch(html,/設定数|毎回の発注数|6ケース/);
+  assert.match(html,/倉庫品<\/td><td>10本<\/td><td>3本.+発注リスト<small>3ケース/);
+  assert.match(html,/店頭品<\/td><td>固定 2ケース<\/td><td>対象外/);
+  const adjusted=step(data,{action:"quantity",id:data.lines[0].id,cases:2,loose:1});
+  assert.match(paper(adjusted),/10本<\/td>.+発注リスト<small>2ケース＋1本/);
+  assert.match(markup(adjusted),/2ケース＋1本<\/b><small>（計7本）/);
+  const partial=step(step(adjusted,order),receive(data.lines[0].id,4));
+  assert.match(paper(partial),/7本（2ケース＋1本）.+2ケース＋1本.+一部受取・残り待ち<small>未着 1ケース/);
 });
 test("多数の品目や長い名称でも全件が重複なく並び、印刷用のA4・改ページ指定がある",()=>{
   const data=run(...Array.from({length:116},(_,n)=>item("長い商品名".repeat(16)+(n+1)+"号")),add(...Array.from({length:116},(_,n)=>n+1)));

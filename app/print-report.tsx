@@ -1,5 +1,5 @@
 import {useLayoutEffect,useMemo,useRef,useState} from "react";
-import { type Item, type Line, type Supplier, type State, quantity, ordered } from "../lib/domain.ts";
+import { type Item, type Line, type Supplier, type State, quantity, ordered, remaining, targetUnits } from "../lib/domain.ts";
 import {supplierGroups,type ShoppingList} from "../lib/orders.ts";
 import {measureShoppingPages,measureWarehousePages,type PaperGroup} from "./print-pages.ts";
 function shortDate(iso: string | null) {
@@ -57,7 +57,7 @@ function stockQuantity(item: Item) {
   return `${item.warehouse_units}${item.unit_name}（${detail}）`;
 }
 function orderStatus(line: Line) {
-  if (line.status === "draft") return "発注リスト";
+  if (line.status === "draft") return line.selected?"発注リスト":"発注リスト（未選択）";
   if (line.status === "sent") return line.received_units > 0 ? "一部受取・残り待ち" : "到着待ち";
   if (line.cancelled_units > 0) return line.received_units > 0 ? "一部受取・残り取消" : "未着分取消";
   return line.received_units >= ordered(line) ? "全数受取済み" : "完了";
@@ -103,13 +103,14 @@ function WarehouseRow({item,data}:{item:Item;data:ReturnType<typeof warehouseDat
   const statuses=data.activeByItem.get(item.id)??(latest?[latest]:[]);
   return <tr className="print-item-row">
     <td>{item.name}</td>
-    <td>{quantity(item.fixed_order_cases*item.units_per_case,item.units_per_case,item.unit_name)}</td>
+    <td>{item.kind==="warehouse"?targetUnits(item)+item.unit_name:"固定 "+quantity(item.fixed_order_cases*item.units_per_case,item.units_per_case,item.unit_name)}</td>
     <td>{item.kind==="warehouse"?stockQuantity(item):"対象外"}</td>
     <td>{latest?`${q(latest)} · ${shortDate(latest.sent_at)}`:"—"}</td>
     <td>{statuses.length?statuses.map(line=>
       <span className={`print-status ${orderTone(line)}`} key={line.id}>
         {orderStatus(line)}
-        {line.status!=="closed"&&<small>{q(line)}{line.status==="sent"?` · ${shortDate(line.sent_at)}`:""}</small>}
+        {line.status==="draft"&&<small>{q(line)}</small>}
+        {line.status==="sent"&&<small>未着 {quantity(remaining(line),line.units_per_case,line.unit_name_at_order??item.unit_name)} · {shortDate(line.sent_at)}</small>}
       </span>):<span className="print-status cancelled">保存中の履歴なし</span>}</td>
   </tr>;
 }
@@ -144,7 +145,7 @@ export function PrintReport({items,lines,suppliers,printedAt}:{
                 <span>全{group.items.length}品目{ends.length>1&&"　"+(part+1)+" / "+ends.length+"ページ"}</span>
               </div>
             </th></tr>
-            <tr><th>品目</th><th>設定数<small className="print-column-note">毎回の発注数</small></th><th>現在の倉庫在庫</th><th>直近の発注（数・日付）</th><th>発注の状態</th></tr>
+            <tr><th>品目</th><th>目標在庫数<small className="print-column-note">店舗は発注数</small></th><th>現在の倉庫在庫</th><th>直近の発注（数・日付）</th><th>発注の状態</th></tr>
           </thead>
           <tbody>{group.items.slice(ends[part-1]??0,end).map(item=>
             <WarehouseRow key={item.id} data={data} item={item}/>)}</tbody>

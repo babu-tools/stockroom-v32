@@ -1,7 +1,8 @@
 import {
   type State, type Item, type Line, type ItemInput, type Schedule, type Movement,
   type OrderEvent, CONFLICT, arrivalDate, ensure, checked, prune, itemInput, emailSchema,
-  scheduleSchema, validWindow, noSchedule, supplierName, jstDate, candidates, remaining
+  scheduleSchema, validWindow, noSchedule, supplierName, jstDate, candidates, remaining,
+  suggestedCases, targetUnits, MAX_ORDER_CASES
 } from "./domain.ts";
 
 type Quantities = {cases:number;loose:number};
@@ -17,6 +18,7 @@ export type Action =
   | {action:"add";ids:number[];onlyCandidates?:boolean}
   | {action:"remove";id:number}
   | {action:"quantity";id:number;cases:number;loose:number}
+  | {action:"orderMode";id:number;automatic:boolean}
   | {action:"select";ids:number[];selected:boolean}
   | {action:"schedule";schedule:Schedule}
   | {action:"order";ids:number[];channel:"self"|"mail";schedule:Schedule;reviewedDay?:string}
@@ -74,16 +76,23 @@ function saveItem(s:State, a:Extract<Action,{action:"item"}>, stamp:string) {
   if(!s.items.some(i=>i.id===a.id && sameProduct(i))) {
     ensure(!s.items.some(sameProduct),"同じ発注元・管理方法に同名の品目があります。登録済みの品目を確認してください。");
   }
-  if (v.kind==="warehouse") ensure(v.reorder_line_units>0, "発注基準は1以上にしてください。");
-  else v.reorder_line_units=0;
-  if (a.id===undefined) {
+  // Older editors may omit the target. An unrelated edit must not reset it.
+  const existing=a.id===undefined?undefined:findItem(s,a.id);
+  if(v.target_units===undefined&&v.kind==="warehouse"&&existing?.kind==="warehouse")
+    v.target_units=Math.max(v.reorder_line_units,targetUnits(existing));
+  v.target_units=targetUnits(v);
+  if (v.kind==="warehouse") {
+    ensure(v.reorder_line_units>0, "発注基準は1以上にしてください。");
+    ensure(v.target_units>=v.reorder_line_units,"目標在庫数は発注基準以上にしてください。");
+  } else v.reorder_line_units=0;
+  if (!existing) {
     const i:Item={...v,id:s.nextId++,active:1,inventory_revision:0,warehouse_units:0};
     s.items.push(i);
     if (v.kind==="warehouse") stock(s,i,count(a.stock??0),"saveItem",stamp);
     else ensure(!a.stock,"店舗のみの品目に倉庫在庫は設定できません。");
     return;
   }
-  const i=findItem(s,a.id);
+  const i=existing;
   const lines=s.lines.filter(l=>l.item_id===i.id);
   if (i.kind!==v.kind || i.unit_name!==v.unit_name)
     ensure(!i.warehouse_units && !lines.length,"在庫や発注が残る品目は管理方法・単位を変えられません。別の品目として登録してください。");
@@ -101,13 +110,26 @@ function addDrafts(s:State, ids:number[], onlyCandidates=false) {
     ensure(!allowed || allowed.has(id), "発注候補が変わりました。再度選択してください。");
     ensure(!s.lines.some(l=>l.item_id===id && (l.status==="draft" || (l.status==="sent" && i.kind==="warehouse"))),
       i.name+"はリストに追加済みか到着待ちです。");
+    const suggested=suggestedCases(i);
     s.lines.unshift({
-      id:s.nextId++,item_id:id,status:"draft",cases:i.fixed_order_cases,loose:0,units_per_case:i.units_per_case,
+      id:s.nextId++,item_id:id,status:"draft",cases:i.kind==="store"?i.fixed_order_cases:suggested||1,
+      auto_cases:suggested>0?1:0,loose:0,units_per_case:i.units_per_case,
       received_units:0,cancelled_units:0,inventory_revision_at_receipt:null,selected:true,
       item_name:null,supplier_name:null,supplier_id_at_order:null,unit_name_at_order:null,
       batch_id:null,channel:null,sent_at:null,due_date:null,start:null,end:null,hidden_at:null,completed_at:null
     });
   }
+}
+function refreshDrafts(s:State) {
+  const items=new Map(s.items.map(i=>[i.id,i]));
+  s.lines=s.lines.filter(l=>{
+    if(l.status!=="draft"||!l.auto_cases)return true;
+    const i=items.get(l.item_id)!;
+    l.cases=suggestedCases(i);
+    l.loose=0;
+    l.units_per_case=i.units_per_case;
+    return l.cases>0;
+  });
 }
 function submitOrder(s:State,a:Extract<Action,{action:"order"}>,now:number) {
   unique(a.ids);
@@ -126,6 +148,7 @@ function submitOrder(s:State,a:Extract<Action,{action:"order"}>,now:number) {
     ensure(l.units_per_case===i.units_per_case, i.name+"の入数が変わっています。品目設定を保存し直してください。");
     ensure(i.kind==="store" || !s.lines.some(v=>v.item_id===i.id && v.status==="sent"),"この倉庫品は到着待ちです。");
     l.status="sent";
+    l.auto_cases=0;
     l.batch_id=batch;
     l.sent_at=new Date(now).toISOString();
     l.channel=a.channel;
@@ -250,9 +273,16 @@ export function transition(current:State,a:Action,expected:number,now=Date.now()
       findLine(s,a.id,"draft"); s.lines=s.lines.filter(l=>l.id!==a.id); break;
     case "quantity": {
       const l=findLine(s,a.id,"draft");
-      l.cases=count(a.cases,0,10000);
+      l.cases=count(a.cases,0,MAX_ORDER_CASES);
       l.loose=count(a.loose,0,l.units_per_case-1);
       ensure(l.cases+l.loose>0,"発注数を入力してください。");
+      l.auto_cases=0;
+      break;
+    }
+    case "orderMode": {
+      const l=findLine(s,a.id,"draft"),i=findItem(s,l.item_id);
+      ensure(i.kind==="warehouse"&&typeof a.automatic==="boolean","倉庫管理品の発注方法を選んでください。");
+      l.auto_cases=a.automatic?1:0;
       break;
     }
     case "select":
@@ -294,6 +324,8 @@ export function transition(current:State,a:Action,expected:number,now=Date.now()
     default:
       throw new Error("未対応の操作です。");
   }
+  if(a.action==="item"||a.action==="withdraw"||a.action==="withdrawMany"||a.action==="setStock"||a.action==="orderMode")
+    refreshDrafts(s);
   if (!s.lines.some(l=>l.status==="draft")) s.schedule=noSchedule();
   s.revision++;
   return checked(s);

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight, Boxes, ClipboardPlus, PackageMinus, Pencil, Plus, Printer, Trash2 } from "lucide-react";
-import { type Item, type ItemInput, supplierName, type Supplier, type State } from "../lib/domain.ts";
+import { type Item, type ItemInput, type Line, supplierName, type Supplier, type State, targetUnits, stockPlan, quantity } from "../lib/domain.ts";
 import { type Props, Heading, Empty, Modal, Buttons, NumberBox, matches, names, Confirm, amount, QuantityDialog, itemMatcher } from "./ui";
 import { BulkWithdraw } from "./bulk-withdraw";
 
@@ -41,6 +41,26 @@ export function Suppliers(props:Props & {onFilter:(s:string)=>void;setup?:boolea
   </div>;
 }
 
+function StockPreview({value:v,current,line}:{value:ItemInput;current:number;line?:Line}){
+  const {unit_name:unit,units_per_case:per,reorder_line_units:threshold}=v;
+  const target=targetUnits(v);
+  if(![current,per,target,threshold].every(Number.isSafeInteger) || current<0 || per<1 || per>100000 ||
+      threshold<1 || threshold>1000000 || target>1000000) return <p className="full warning">入数、発注基準、目標在庫数、在庫を整数で入力してください。</p>;
+  if(target<threshold)return <p className="full warning">目標在庫数は発注基準の{threshold}{unit}以上にしてください。</p>;
+  const draft=line?.status==="draft";
+  if(draft&&line.loose>=per)return <p className="full warning">新しい入数より少なくなるよう、先に発注リストのバラ数を調整してください。</p>;
+  const plan=stockPlan({...v,warehouse_units:current},draft?{...line,units_per_case:per}:line);
+  const pending=line?.status==="sent";
+  const label=pending?"到着待ちの残り":draft?(line.auto_cases?"発注リスト（自動）":"発注リスト（手動）"):"発注候補";
+  return <div className="full note" aria-live="polite">
+    {plan.units>0?<strong>{label}　{quantity(plan.units,pending?line.units_per_case:per,unit)}
+      <br/>{draft&&!line.selected?"注文対象外です。選択した場合の":""}入荷後 {plan.after}{unit}</strong>:
+      <strong>{draft?"目標に達したため、保存すると自動の下書きが外れます。":"現在は発注候補の対象外です"}</strong>}
+    {draft&&!line.auto_cases&&<div>自動なら{plan.cases?quantity(plan.suggested,per,unit):"目標に達したため追加なし"}</div>}
+    <div>在庫が{threshold}{unit}未満で候補に表示し、目標の{target}{unit}までの不足分をケース単位で切り上げます。自動で注文はしません。</div>
+  </div>;
+}
+
 function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>void;onDone:(id:number|null)=>void}) {
   const {data,save,busy,filter}=props;
   const [rev,setRev]=useState(data.revision);
@@ -49,11 +69,11 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
   const [v,set]=useState<ItemInput>(()=>({
     name:item?.name??"",kind:item?.kind??"warehouse",unit_name:item?.unit_name??"個",units_per_case:item?.units_per_case??1,
     fixed_order_cases:item?.fixed_order_cases??1,reorder_line_units:item?.reorder_line_units||1,lead_days:item?.lead_days??2,
+    target_units:item?.kind==="warehouse"?targetUnits(item)||undefined:undefined,
     supplier_id:item?item.supplier_id:(Number(filter)||null)
   }));
   const active=item?data.lines.filter(l=>l.item_id===item.id):[];
-  const pending=active.some(l=>l.status==="sent");
-  const draft=active.some(l=>l.status==="draft");
+  const line=active.find(l=>l.status!=="closed");
   const warehouse=v.kind==="warehouse";
   const current=item?.warehouse_units??initial;
   const locked=!!(active.length||item?.warehouse_units);
@@ -62,7 +82,9 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
     <form onSubmit={async e=>{
       e.preventDefault();
       if(adding)return;
-      const next=await save({action:"item",id:item?.id,details:v,stock:warehouse&&!item?initial:undefined},item?"品目を変更しました。":"品目を追加しました。",rev);
+      const details=warehouse?{...v,target_units:targetUnits(v),fixed_order_cases:item?.fixed_order_cases??1}:
+        {...v,reorder_line_units:0,target_units:0};
+      const next=await save({action:"item",id:item?.id,details,stock:warehouse&&!item?initial:undefined},item?"品目を変更しました。":"品目を追加しました。",rev);
       if(next){onDone(v.supplier_id);close()}
     }}>
       <div className="grid2">
@@ -81,22 +103,18 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
         {locked&&<p className="fine full">在庫や発注記録がある間は管理方法と単位を固定します。</p>}
         <label className="field">1ケースの入数<NumberBox label="1ケースの入数" value={v.units_per_case} min={1} max={100000} onChange={n=>put({units_per_case:n})}/></label>
         <label className="field">バラの単位<input value={v.unit_name} required disabled={locked} maxLength={12} onChange={e=>put({unit_name:e.target.value})}/></label>
-        {draft&&<p className="fine full">発注リストの入数も変更されます。注文済みの入数は変わりません。</p>}
-        <label className="field">毎回の発注ケース数<NumberBox label="毎回の発注ケース数" value={v.fixed_order_cases} min={1} max={10000} onChange={n=>put({fixed_order_cases:n})}/></label>
-        <label className="field">到着までの日数<NumberBox label="到着までの日数" value={v.lead_days} max={365} onChange={n=>put({lead_days:n})}/></label>
-        <p className="fine full">自分で注文するときもメールで依頼するときも、0日なら当日、2日なら注文の2日後が到着目安です。</p>
-        {warehouse&&<>
+        {line?.status==="draft"&&<p className="fine full">発注リストの入数も変更されます。注文済みの入数は変わりません。</p>}
+        {warehouse?<>
           <label className="field">発注基準（バラ）<NumberBox label="発注基準" value={v.reorder_line_units} min={1} max={1000000} onChange={n=>put({reorder_line_units:n})}/></label>
+          <label className="field">目標在庫数（バラ）<NumberBox label="目標在庫数" value={targetUnits(v)} min={v.reorder_line_units||1} max={1000000} onChange={n=>put({target_units:n})}/></label>
           {item?<div className="field">現在庫（バラ）<strong className="static-val">{current}{v.unit_name}</strong></div>:
             <label className="field">初期在庫（バラ）<NumberBox label="初期在庫" value={initial} onChange={setInitial}/></label>}
-          <div className="full note">
-            <strong>{pending?"到着待ちです":draft?"発注リストに追加済みです":current<v.reorder_line_units?"発注候補に表示されます":"現在は発注候補の対象外です"}</strong>
-            <div>在庫が{v.reorder_line_units||"指定数"}{v.unit_name}未満になると候補に表示します。自動で注文はしません。</div>
-            {item&&<div>在庫数の変更は「倉庫在庫」から行えます。</div>}
-          </div>
-        </>}
+        </>:<label className="field">毎回の発注ケース数<NumberBox label="毎回の発注ケース数" value={v.fixed_order_cases} min={1} max={10000} onChange={n=>put({fixed_order_cases:n})}/></label>}
+        <label className="field">到着までの日数<NumberBox label="到着までの日数" value={v.lead_days} max={365} onChange={n=>put({lead_days:n})}/></label>
+        {warehouse&&<StockPreview value={v} current={current} line={line}/>}
+        <p className="fine full">自分で注文するときもメールで依頼するときも、0日なら当日、2日なら注文の2日後が到着目安です。</p>
       </div>
-      <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy||adding||!v.name.trim()}>保存する</button></Buttons>
+      <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy||adding||!v.name.trim()||(warehouse&&targetUnits(v)<v.reorder_line_units)}>保存する</button></Buttons>
     </form>
     {adding&&<SupplierEditor {...props} cancel={()=>setAdding(false)} done={(s,id)=>{if(s.revision===rev+1){setRev(s.revision);put({supplier_id:id})}}}/>}
   </Modal>
@@ -126,8 +144,9 @@ export function Products(props:Props & {setup:boolean;openNew:boolean;onDismiss:
         const select=(action:"archive"|"withdraw"|"setStock")=>setFocus({i,action,rev:data.revision});
         return <div key={i.id} className="row product">
           <span className="row-icon"><Boxes size={19}/></span>
-          <div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(data,i.supplier_id)} ・ {i.kind==="store"?"店舗のみ":setup?"倉庫管理":"基準 "+i.reorder_line_units+i.unit_name+"未満"}</div>
-            {setup&&<div className="sub">1ケース {i.units_per_case}{i.unit_name}　毎回 {i.fixed_order_cases}ケース · 到着目安 {i.lead_days?i.lead_days+"日後":"当日"}</div>}
+          <div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(data,i.supplier_id)}{setup&&(i.kind==="store"?" ・ 店舗のみ":" ・ 倉庫管理")}</div>
+            {i.kind==="warehouse"&&<div className="sub stock-goal"><b>目標 {targetUnits(i)}{i.unit_name}</b> · 基準 {i.reorder_line_units}{i.unit_name}未満</div>}
+            {setup&&<div className="sub">1ケース {i.units_per_case}{i.unit_name}{i.kind==="store"&&" · 毎回 "+i.fixed_order_cases+"ケース"} · 到着目安 {i.lead_days?i.lead_days+"日後":"当日"}</div>}
           </div>
           {!setup&&<div className="balance"><strong>{amount(i)}</strong><div className="sub">{i.warehouse_units}{i.unit_name} {tracked?<span className="tag">{tracked.status==="sent"?"到着待ち":"リスト追加済"}</span>:low?<span className="tag amber">候補</span>:null}</div></div>}
           <div className="row-actions">{setup?<><button className="secondary" onClick={()=>setEdit(i)}><Pencil size={15}/>編集</button>
