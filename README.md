@@ -1,5 +1,7 @@
 # STOCKROOM v32
 
+> **STOCKROOM のメイン開発先はこのリポジトリです。** 今後の機能追加・改良・不具合修正は、じゃんけん（✊）アイコンの `babu-tools/stockroom-v32` で行います。`babu-tools/hello` 内の `inventory` は旧版です。
+
 [スマホで在庫管理アプリを開く](https://babu-tools.github.io/stockroom-v32/)
 
 1台のスマホで倉庫在庫・発注・納品を管理します。商品、在庫、注文、履歴、メールの宛先は、その端末のIndexedDBに保存します。配信するファイルには個々の店舗のデータを含めません。
