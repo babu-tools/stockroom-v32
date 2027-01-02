@@ -1,5 +1,5 @@
 import {
-  type State, type Item, type Line, type ItemInput, type Schedule, type Movement,
+  type State, type HandoffNote, type Item, type Line, type ItemInput, type Schedule, type Movement,
   type OrderEvent, CONFLICT, arrivalDate, ensure, checked, prune, itemInput, emailSchema,
   scheduleSchema, validWindow, noSchedule, supplierName, jstDate, candidates, remaining,
   suggestedCases, targetUnits, MAX_ORDER_CASES, UNIT_NAMES
@@ -9,6 +9,8 @@ type Quantities = {cases:number;loose:number};
 type Withdrawal = Quantities & { itemId:number; perCase:number };
 export type Receipt = {id:number; units:number; cancelRest:boolean};
 export type Action =
+  | {action:"note";id?:number;kind:HandoffNote["kind"];body:string}
+  | {action:"finishNote"|"restoreNote";id:number}
   | {action:"supplier";id?:number;name:string}
   | {action:"recipient";email:string}
   | {action:"item";id?:number;details:ItemInput;stock?:number}
@@ -227,6 +229,28 @@ export function transition(current:State,a:Action,expected:number,now=Date.now()
   const stamp=new Date(now).toISOString();
   const s=structuredClone(prune(current,now));
   switch (a.action) {
+    case "note": {
+      const body=a.body.trim();
+      ensure(body,"メモの内容を入力してください。");
+      if(a.id===undefined) {
+        s.notes.push({id:s.nextId++,kind:a.kind,body,created_at:stamp,completed_at:null});
+      } else {
+        const note=s.notes.find(n=>n.id===a.id);
+        ensure(note&&!note.completed_at,"編集中のメモが見つかりません。");
+        note.kind=a.kind;
+        note.body=body;
+      }
+      break;
+    }
+    case "finishNote":
+    case "restoreNote": {
+      const note=s.notes.find(n=>n.id===a.id);
+      const finish=a.action==="finishNote";
+      ensure(note && !!note.completed_at!==finish,"メモの状態が変わりました。");
+      ensure(!finish||note.kind!=="pinned","固定を解除してから完了してください。");
+      note.completed_at=finish?stamp:null;
+      break;
+    }
     case "supplier": {
       const name=a.name.trim();
       ensure(name && name.length<=80,"発注元の名前を入力してください。");

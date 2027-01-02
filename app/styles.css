@@ -455,3 +455,28 @@ body[data-scroll-locked]{overflow:hidden}
   .shopping-report td small{display:inline-block;font-size:9pt}
   .shopping-box{display:block;margin:auto;width:4.5mm;height:4.5mm;border:1pt solid #34485b;border-radius:.6mm}
 }
+
+/* 引き継ぎメモ */
+.memo-head,.memo-meta,.memo-actions,.memo-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.memo-head,.memo-foot{padding:6px var(--pad);color:var(--blue)}
+.memo-head h2{font-size:16px;color:var(--ink)}
+.memo-head b,.memo-meta span{border-radius:6px;padding:2px 8px;background:var(--soft);font-size:12px;font-weight:700;color:var(--blue)}
+.memo-head button,.memo-foot button:last-child:not(:first-child){margin-left:auto}
+.memo-foot,.memo-row{border-top:1px solid var(--line)}
+.memo-foot{background:#f8fbfe}
+.memo-row{padding:12px var(--pad) 4px}
+.sheet .memo-row{padding-inline:0}
+.memo-meta,.memo-actions small{color:var(--muted);font-size:13px}
+.memo-row.important .memo-meta span{color:#a12c28;background:#ffebe9}
+.memo-row.pinned .memo-meta span{color:#845100;background:#fff2d5}
+.memo-row p{margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.memo-actions{justify-content:flex-end;gap:14px}
+.memo-actions small{margin-right:auto}
+.memo-actions button,.memo-foot button{min-height:42px;min-width:44px}
+.memo-form .choices{margin-top:14px}
+.memo-form .chip{flex:1;border-radius:9px;min-height:44px;font-size:15px}
+.memo-form .important[aria-pressed=true]{background:#b03232}
+.memo-form .pinned[aria-pressed=true]{background:#845100}
+.memo-form .fine{margin:10px 0 16px}
+.memo-form textarea{height:150px;line-height:1.6}
+.memo-form .sub{text-align:right}

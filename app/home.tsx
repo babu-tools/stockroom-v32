@@ -5,6 +5,7 @@ import { type Props, names, Heading, shortDate, InstallTip, isInstalled } from "
 import { CandidateList } from "./orders";
 import { dueLabel,windowLabel } from "./deliveries";
 import { backupLabel } from "./data";
+import { HandoffBoard } from "./handoff";
 import { backupDue } from "../lib/backup.ts";
 
 function BackupStatus({data,manage}:{data:State;manage:()=>void}){
@@ -22,7 +23,9 @@ export function Home({data,busy,go,save,create,manage,openDelivery}:Props & {cre
   const date=jstDate();
   const {today,overdue,featured}=homeDeliveries(incoming,date);
   const todayOnly=today.length>0&&!overdue.length;
+  const board=<HandoffBoard data={data} save={save} busy={busy}/>;
   if(!items.length)return <>
+    {board}
     <InstallTip/>
     <section className="welcome">
       <div><span className="section-kicker">STOCKROOM　/　はじめに</span><h2>最初の品目を登録しましょう</h2>
@@ -40,6 +43,7 @@ export function Home({data,busy,go,save,create,manage,openDelivery}:Props & {cre
   </>;
 
   return <>
+    {board}
     <section className="summary-grid" aria-label="現在の状況">
       <button className="summary-card accent" onClick={()=>go("発注リスト")}>
         <span>発注候補<ClipboardList size={21}/></span>

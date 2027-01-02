@@ -6,7 +6,7 @@ import {
 
 export const MAX_FILE=32*1024*1024;
 export function backupDue(s:State,now=Date.now()) {
-  return !!(s.items.length||s.suppliers.length||s.recipient) && now-Date.parse(s.backup_at??s.created_at)>=7*DAY;
+  return !!(s.items.length||s.suppliers.length||s.notes.length||s.recipient) && now-Date.parse(s.backup_at??s.created_at)>=7*DAY;
 }
 const format="stockroom-device-v32";
 const cannotRead="読み込めないファイルです。STOCKROOMのバックアップかv31の出力を選んでください。";
@@ -88,6 +88,7 @@ export function fromV31(input:unknown, movements?:unknown, now=Date.now()):Previ
 function preview(data:State,source:Preview["source"],savedAt:string|null,warnings:string[],now:number):Preview {
   const next=prune(data,now);
   const removed=(data.lines.length-next.lines.length)+(data.movements.length-next.movements.length)+(data.events.length-next.events.length);
+  if(data.notes.length>next.notes.length) warnings.push("期限を過ぎた完了メモは復元されません。");
   if (removed) warnings.push("復元対象外の明細・履歴が"+removed+"件あります。");
   if(next.lines.some(l=>l.status==="draft" && next.items.find(i=>i.id===l.item_id)?.units_per_case!==l.units_per_case))
     warnings.push("入数が異なる下書きは品目設定で再保存してください。");

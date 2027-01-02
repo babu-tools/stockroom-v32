@@ -63,7 +63,7 @@ export function createStore(name=storageKey("stockroom-device"), clock=Date.now)
               data.revision++;
             }
             if (previous && op.type!=="replace") {
-              const clean=prune(previous.data,now);
+              const clean=prune(checked(previous.data),now);
               if(clean!==previous.data) table.put({...previous,data:clean},"before-restore");
             }
             if (data!==old || current.result===undefined) table.put(data,"current");

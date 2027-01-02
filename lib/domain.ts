@@ -65,8 +65,16 @@ export const movementSchema = z.object({
   action:z.enum(["receive","withdraw","withdrawMany","setStock","restoreCompletion","undoReceipts","saveItem"]),
   delta:z.number().int().safe(), stock_before:num.nullable(), stock_after:num.nullable(), created_at:iso
 }).strict();
+export const NOTE_LIMIT=1000;
+export const NOTE_RETENTION=30*DAY;
+const noteSchema=z.object({
+  id, kind:z.enum(["normal","important","pinned"]),
+  body:z.string().trim().min(1).max(NOTE_LIMIT).refine(s=>validText(s.replace(/[\r\n\t]/g,""))),
+  created_at:iso, completed_at:iso.nullable()
+}).strict();
+export type HandoffNote=z.infer<typeof noteSchema>;
 export const stateSchema = z.object({
-  version:z.literal(32), revision:num, nextId:id,
+  version:z.literal(32), revision:num, nextId:id, notes:z.array(noteSchema).default([]),
   suppliers:z.array(supplierSchema), items:z.array(itemSchema), lines:z.array(lineSchema),
   events:z.array(eventSchema), movements:z.array(movementSchema),
   recipient:z.union([z.literal(""),emailSchema]), schedule:scheduleSchema,
@@ -81,7 +89,7 @@ export type Supplier = z.infer<typeof supplierSchema>;
 export type OrderEvent = z.infer<typeof eventSchema>;
 
 export function initial(now = Date.now()): State {
-  return {version:32,revision:0,nextId:1,items:[],suppliers:[],lines:[],movements:[],events:[],
+  return {version:32,revision:0,nextId:1,notes:[],items:[],suppliers:[],lines:[],movements:[],events:[],
     recipient:"",schedule:noSchedule(),created_at:new Date(now).toISOString(),backup_at:null};
 }
 export const ordered = (l: Line) => l.cases*l.units_per_case + l.loose;
@@ -134,6 +142,7 @@ export function checked(raw:unknown):State {
   const items=index(s.items,s.nextId);
   const lines=index(s.lines,s.nextId);
   index(s.events,s.nextId);
+  index(s.notes,s.nextId);
   ensure(new Set(s.suppliers.map(t=>t.name)).size===s.suppliers.length, "同名の発注元があります。");
   ensure(validWindow(s.schedule) && (!s.schedule.start||s.schedule.date), "配達日時を確認してください。");
   for (const i of items.values()) {
@@ -181,6 +190,7 @@ export function prune(s: State, now:number) {
   const expired=new Set(s.lines.filter(l=>l.status==="closed" && l.completed_at && Date.parse(l.completed_at)<=cutoff).map(l=>l.id));
   const movements=s.movements.filter(m=>Date.parse(m.created_at)>cutoff);
   const events=s.events.filter(e=>!expired.has(e.order_line_id) && Date.parse(e.created_at)>cutoff);
-  if (!expired.size && movements.length===s.movements.length && events.length===s.events.length) return s;
-  return {...s, lines:s.lines.filter(l=>!expired.has(l.id)),events,movements};
+  const notes=s.notes.filter(n=>!n.completed_at || Date.parse(n.completed_at)>now-NOTE_RETENTION);
+  if (notes.length===s.notes.length && !expired.size && movements.length===s.movements.length && events.length===s.events.length) return s;
+  return {...s, notes, lines:s.lines.filter(l=>!expired.has(l.id)),events,movements};
 }
