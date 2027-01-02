@@ -2,7 +2,7 @@ import {
   type State, type Item, type Line, type ItemInput, type Schedule, type Movement,
   type OrderEvent, CONFLICT, arrivalDate, ensure, checked, prune, itemInput, emailSchema,
   scheduleSchema, validWindow, noSchedule, supplierName, jstDate, candidates, remaining,
-  suggestedCases, targetUnits, MAX_ORDER_CASES
+  suggestedCases, targetUnits, MAX_ORDER_CASES, UNIT_NAMES
 } from "./domain.ts";
 
 type Quantities = {cases:number;loose:number};
@@ -78,6 +78,9 @@ function saveItem(s:State, a:Extract<Action,{action:"item"}>, stamp:string) {
   }
   // Older editors may omit the target. An unrelated edit must not reset it.
   const existing=a.id===undefined?undefined:findItem(s,a.id);
+  // 旧版で登録した単位は、変更しない限りそのまま保存できる。
+  if(v.unit_name!==existing?.unit_name)
+    ensure(UNIT_NAMES.includes(v.unit_name),"バラの単位を選択してください。");
   if(v.target_units===undefined&&v.kind==="warehouse"&&existing?.kind==="warehouse")
     v.target_units=Math.max(v.reorder_line_units,targetUnits(existing));
   v.target_units=targetUnits(v);

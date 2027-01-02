@@ -195,3 +195,21 @@ test("数量の表記と空データを確認",()=>{
  assert.deepEqual(checked(initial(NOW)),initial(NOW));
  assert.equal(quantity(3,1,"本"),"3本");assert.equal(quantity(21,10,"本"),"2ケース＋1本");
 });
+
+test("バラの単位は選択肢からのみ登録でき、数字は半角・全角とも不可",()=>{
+  const s=run(item());
+  for(const unit_name of ["1","１２","3本"]){
+    assert.throws(()=>run(item("牛乳",0,{unit_name})),/バラの単位/);
+    assert.throws(()=>step(s,edit({unit_name})),/バラの単位/);
+  }
+  assert.equal(step(s,edit({unit_name:"袋"})).items[0].unit_name,"袋");
+});
+
+test("旧版の単位は既存の在庫を変えずに維持できる",()=>{
+  const s=run(item("牛乳",72));
+  s.items[0].unit_name="1";
+  const next=step(s,edit({unit_name:"1"},"牛乳（冷蔵）"));
+  assert.equal(next.items[0].unit_name,"1");
+  assert.equal(qty(next),72);
+  assert.throws(()=>step(next,edit({unit_name:"個"})),/在庫や発注/);
+});

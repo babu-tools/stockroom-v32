@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowUpRight, Boxes, ClipboardPlus, PackageMinus, Pencil, Plus, Printer, Trash2 } from "lucide-react";
-import { type Item, type ItemInput, type Line, supplierName, type Supplier, type State, targetUnits, stockPlan, quantity } from "../lib/domain.ts";
+import { type Item, type ItemInput, type Line, supplierName, type Supplier, type State, targetUnits, stockPlan, quantity, UNIT_NAMES } from "../lib/domain.ts";
 import { type Props, Heading, Empty, Modal, Buttons, NumberBox, matches, names, Confirm, amount, QuantityDialog, itemMatcher } from "./ui";
 import { BulkWithdraw } from "./bulk-withdraw";
 
@@ -102,7 +102,13 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
         </label>
         {locked&&<p className="fine full">在庫や発注記録がある間は管理方法と単位を固定します。</p>}
         <label className="field">1ケースの入数<NumberBox label="1ケースの入数" value={v.units_per_case} min={1} max={100000} onChange={n=>put({units_per_case:n})}/></label>
-        <label className="field">バラの単位<input value={v.unit_name} required disabled={locked} maxLength={12} onChange={e=>put({unit_name:e.target.value})}/></label>
+        <label className="field">バラの単位
+          <select value={v.unit_name} required disabled={locked} onChange={e=>put({unit_name:e.target.value})}>
+            {item && !UNIT_NAMES.includes(item.unit_name) &&
+              <option value={item.unit_name} disabled>{item.unit_name}（登録済み）</option>}
+            {UNIT_NAMES.map(unit=><option key={unit} value={unit}>{unit}</option>)}
+          </select>
+        </label>
         {line?.status==="draft"&&<p className="fine full">発注リストの入数も変更されます。注文済みの入数は変わりません。</p>}
         {warehouse?<>
           <label className="field">発注基準（バラ）<NumberBox label="発注基準" value={v.reorder_line_units} min={1} max={1000000} onChange={n=>put({reorder_line_units:n})}/></label>

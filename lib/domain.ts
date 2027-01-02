@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+export const UNIT_NAMES: readonly string[] = [
+  "個","本","袋","枚","パック","箱","缶","瓶","束","玉","粒","尾","切","食","人前","セット",
+  "組","丁","台","杯","皿","巻","包","冊","膳","足","点","桶","樽","g","kg","mL","L"
+];
 export const DAY = 86_400_000;
 export const RETAIN = 30 * DAY;
 export const MAX_ORDER_CASES = 1_000_000;
