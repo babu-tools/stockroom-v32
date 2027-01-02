@@ -480,3 +480,41 @@ body[data-scroll-locked]{overflow:hidden}
 .memo-form .fine{margin:10px 0 16px}
 .memo-form textarea{height:150px;line-height:1.6}
 .memo-form .sub{text-align:right}
+
+/* 品目設定・発注金額 */
+.tax-setting{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px var(--pad)}
+.tax-setting strong{color:var(--page-accent);font-size:15px}
+.tax-setting .sub{margin:0}
+.tax-detail{margin-top:12px}
+.price-fields{padding-top:14px;border-top:1px solid var(--line)}
+.price-fields .fine{margin-top:-4px}
+.price-fields input[aria-invalid=true]{border-color:var(--danger)}
+.price-fields .fine.danger-text{color:var(--danger)}
+.price-info{color:#694890}
+.order-amounts{margin:0 var(--pad) 14px;padding:12px 16px;background:#fffbf3;border:1px solid #eadabc;border-radius:12px}
+.sheet .order-amounts{margin:14px 0}
+.cost-heading,.cost-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.cost-heading{font-size:13px;color:#7a4a0c;margin-bottom:6px}
+.cost-heading span{font-size:12px}
+.cost-row{font-size:15px;padding:4px 0}
+.cost-row>span{min-width:0;overflow-wrap:anywhere}
+.cost-row b{margin-left:auto;text-align:right;max-width:100%}
+.cost-row small{display:block;color:#934400;font-weight:500;font-size:12px}
+.cost-total{border-top:1px solid #e8d6b5;margin-top:6px;padding:9px 0 0;color:#673900;font-weight:700}
+.cost-total b{font-size:20px;line-height:1.25}
+.order-amounts p{font-size:12px;color:#79420a;margin-top:7px;line-height:1.6}
+@media(max-width:420px){
+  .order-amounts{padding:10px 12px}
+  .cost-row{font-size:14px}
+  .cost-total b{font-size:18px}
+}
+@media screen,print{
+  .shopping-report .print-report-header{flex-wrap:wrap;row-gap:2mm}
+  .print-grand,.print-cost-line{display:flex;align-items:baseline;justify-content:space-between;gap:1mm 3mm;flex-wrap:wrap}
+  .print-grand{width:100%;font-size:9pt;color:#304e63}
+  .print-cost-line>div{min-width:0;overflow-wrap:anywhere}
+  .print-amount{margin-left:auto;font-size:9.5pt;font-weight:normal;text-align:right;color:#152d43}
+  .print-amount b{font-size:11pt}
+  .print-amount small{font-size:8.5pt;margin-right:3mm}
+  .print-grand b{font-size:13pt}
+}

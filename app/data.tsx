@@ -115,7 +115,7 @@ export function DataTools({data,save,busy,until,restore,close,ready,protectionSt
     </div>
     <div className="block">
       <h3>バックアップを保存</h3>
-      <p className="fine">端末の故障やサイトデータの消去に備え、週に1度、端末外にも保存してください。ファイルには在庫、引き継ぎメモ、送信先が含まれます。共有先にご注意ください。</p>
+      <p className="fine">端末の故障やサイトデータの消去に備え、週に1度、端末外にも保存してください。ファイルには在庫、単価、引き継ぎメモ、送信先が含まれます。共有先にご注意ください。</p>
       <button className="primary stretch" disabled={locked} onClick={prepare}><Download size={17}/>バックアップを作成</button>
     </div>
     <div className="block">
@@ -155,6 +155,7 @@ export function DataTools({data,save,busy,until,restore,close,ready,protectionSt
     {preview&&<Modal title={preview.source+" の復元内容"} onClose={()=>setPreview(null)} locked={locked}>
       <Counts data={preview.data}/>
       <p className="fine">発注元 {preview.data.suppliers.length}件　完了 {preview.data.lines.filter(l=>l.status==="closed").length}品目　変更履歴 {preview.data.movements.length}件　引き継ぎメモ {preview.data.notes.length}件（完了分を含む）</p>
+      <p className="fine">共通税率 {preview.data.tax_rate}%　単価登録済み {preview.data.items.filter(i=>i.active&&i.price).length}品目</p>
       <details className="guide"><summary>品目と在庫を確認</summary>
         {preview.data.items.filter(i=>i.active).map(i=><p key={i.id}>{i.name}（{supplierName(preview.data,i.supplier_id)}）　{i.kind==="store"?"店舗のみ":i.warehouse_units+i.unit_name}</p>)}
       </details>

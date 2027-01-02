@@ -36,7 +36,15 @@ export const scheduleSchema = z.object({date: date.nullable(), ...times}).strict
 export type Schedule = z.infer<typeof scheduleSchema>;
 export const noSchedule = (): Schedule => ({date:null, start:null, end:null});
 export const supplierSchema = z.object({id, name:name(80)}).strict();
+export const DEFAULT_TAX_RATE=10;
+export const taxRateSchema=num.max(100);
+const priceSchema=z.object({
+  yen:num, basis:z.enum(["case","unit"]), tax:z.enum(["included","excluded"])
+}).strict();
+export type Price=z.infer<typeof priceSchema>;
 export const itemInput = z.object({
+  // An omitted price leaves existing data intact. Explicit null clears a saved price.
+  price:priceSchema.nullable().optional(),
   name: name(100), supplier_id: id.nullable(), kind: z.enum(["warehouse","store"]),
   unit_name:name(12), units_per_case:id.max(100000), fixed_order_cases:id.max(10000),
   reorder_line_units:num.max(1000000), target_units:num.max(1000000).optional(), lead_days:num.max(365)
@@ -77,6 +85,7 @@ export const stateSchema = z.object({
   version:z.literal(32), revision:num, nextId:id, notes:z.array(noteSchema).default([]),
   suppliers:z.array(supplierSchema), items:z.array(itemSchema), lines:z.array(lineSchema),
   events:z.array(eventSchema), movements:z.array(movementSchema),
+  tax_rate:taxRateSchema.default(DEFAULT_TAX_RATE),
   recipient:z.union([z.literal(""),emailSchema]), schedule:scheduleSchema,
   created_at:iso, backup_at:iso.nullable()
 }).strict();
@@ -90,7 +99,7 @@ export type OrderEvent = z.infer<typeof eventSchema>;
 
 export function initial(now = Date.now()): State {
   return {version:32,revision:0,nextId:1,notes:[],items:[],suppliers:[],lines:[],movements:[],events:[],
-    recipient:"",schedule:noSchedule(),created_at:new Date(now).toISOString(),backup_at:null};
+    tax_rate:DEFAULT_TAX_RATE,recipient:"",schedule:noSchedule(),created_at:new Date(now).toISOString(),backup_at:null};
 }
 export const ordered = (l: Line) => l.cases*l.units_per_case + l.loose;
 export const remaining = (l: Line) => ordered(l)-l.received_units-l.cancelled_units;

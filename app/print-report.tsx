@@ -1,6 +1,7 @@
 import {useLayoutEffect,useMemo,useRef,useState} from "react";
 import { type Item, type Line, type Supplier, type State, quantity, ordered, remaining, targetUnits } from "../lib/domain.ts";
-import {supplierGroups,type ShoppingList} from "../lib/orders.ts";
+import type {ShoppingList} from "../lib/orders.ts";
+import {amountText,missingText,totalLabel,type Amount} from "../lib/pricing.ts";
 import {measureShoppingPages,measureWarehousePages,type PaperGroup} from "./print-pages.ts";
 function shortDate(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" }) : "—";
@@ -9,9 +10,17 @@ function printedDate(iso: string) {
   return new Date(iso).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function ShoppingReport({data,list,printedAt}:{data:State;list:ShoppingList;printedAt:string|null}) {
-  const {items,selected,stale}=list;
-  const groups=useMemo(()=>supplierGroups(data,items,selected).map(g=>({...g,total:g.rows.length})),[data,items,selected]);
+function PrintAmount({amount,grand=false}:{amount:Amount;grand?:boolean}){
+  const label=grand?totalLabel(amount):amount.missing?"設定分（税込）":"発注元合計（税込）";
+  return <div className="print-amount">
+    {amount.missing>0&&<small>{missingText(amount)}</small>}
+    {label} <b>{amountText(amount)}</b>
+  </div>;
+}
+
+export function ShoppingReport({list,printedAt}:{data:State;list:ShoppingList;printedAt:string|null}) {
+  const {items,selected,stale,totals}=list;
+  const groups=useMemo(()=>list.groups.map(g=>({...g,total:g.rows.length})),[list.groups]);
   const report=useRef<HTMLDivElement>(null);
   const [layout,setLayout]=useState<{groups:PaperGroup[];at:string;pages:PaperGroup[][]}>();
   const pages=layout?.groups===groups&&layout.at===printedAt?layout.pages:[groups];
@@ -23,13 +32,23 @@ export function ShoppingReport({data,list,printedAt}:{data:State;list:ShoppingLi
   const date=printedDate(printedAt??new Date().toISOString());
   return <div ref={report} className="print-report shopping-report">
     {pages.map((page,index)=><div className="shopping-page" key={index}>
-    <header className="print-report-header"><h1>今回の買い物</h1><p>{selected.length}品目 · 印刷 {date}{pages.length>1&&" · "+(index+1)+" / "+pages.length+"ページ"}</p></header>
+    <header className="print-report-header"><h1>今回の買い物</h1><p>{selected.length}品目 · 印刷 {date}{pages.length>1&&" · "+(index+1)+" / "+pages.length+"ページ"}</p>
+      {totals&&<div className="print-grand">
+        <span>チェックした品目の合計　共通税率 {totals.rate}%</span>
+        <PrintAmount amount={totals.total} grand/>
+      </div>}
+    </header>
     {stale.length>0?<p>入数が変更された品目があります。品目設定で保存し直してから印刷してください。</p>:
       !selected.length?<p>印刷する品目にチェックを入れてください。</p>:
       page.map(({id,name,rows,total})=><table className="print-supplier-table" key={String(id)}>
         <colgroup><col className="shopping-check"/><col/><col className="shopping-qty"/></colgroup>
         <thead>
-          <tr className="print-supplier-heading"><th colSpan={3}>{name}<span>全{total}品目</span></th></tr>
+          <tr className="print-supplier-heading"><th colSpan={3}>
+            <div className="print-cost-line">
+              <div>{name}<span>全{total}品目</span></div>
+              {totals&&<PrintAmount amount={totals.suppliers.get(id)!.amount}/>}
+            </div>
+          </th></tr>
           <tr><th scope="col">確認</th><th scope="col">品目名</th><th scope="col">注文数量</th></tr>
         </thead>
         <tbody>{rows.map(line=>{

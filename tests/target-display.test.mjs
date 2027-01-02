@@ -53,3 +53,20 @@ test("分納中は入庫済みを含む残高に残りだけを加算して表�
   assert.match(html,/発注 3ケース ・ 受取済み 1ケース＋1本/);
   assert.match(html,/在庫 6本 · 目標 10本 · 入荷後 11本未着 1ケース＋2本/);
 });
+
+test("共通税率と単価は品目設定で確認し、注文では発注元ごとの合計と総額のみを表示",()=>{
+  const s=run({action:"supplier",name:"イオン"},
+    item("牛乳",0,{supplier_id:1,price:{yen:123,basis:"unit",tax:"excluded"}}),
+    item("パン",0,{supplier_id:1,price:{yen:1000,basis:"case",tax:"included"}}),
+    add(2,3));
+  const settings=text(render(Products,s,{setup:true}));
+  assert.match(settings,/共通税率　10%/);
+  assert.match(settings,/バラ単価 123円（税抜）/);
+  assert.match(settings,/ケース単価 1,000円（税込）/);
+  assert.doesNotMatch(text(render(Products,s,{setup:false})),/単価|円/);
+  const list=text(orders(s));
+  assert.match(list,/イオン2,353円発注総額（税込）2,353円/);
+  assert.doesNotMatch(list,/1,000円|123円|1,353円/);
+  const empty=step(s,{action:"select",ids:s.lines.map(l=>l.id),selected:false});
+  assert.doesNotMatch(orders(empty),/発注総額|2,353円/);
+});

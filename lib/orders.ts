@@ -1,5 +1,6 @@
 import {type State,type Line,type Item, ordered, quantity,supplierName, jstDate, arrivalDate} from "./domain.ts";
 import {matches} from "./item-search.ts";
+import {orderTotals} from "./pricing.ts";
 
 // Search hides rows on screen. Supplier scope and checkboxes determine both printing and ordering.
 export function shoppingList(data:State,filter:string) {
@@ -7,7 +8,9 @@ export function shoppingList(data:State,filter:string) {
   const visible=data.lines.filter(l=>l.status==="draft"&&matches(filter,items.get(l.item_id)!.supplier_id));
   const selected=visible.filter(l=>l.selected);
   const stale=selected.filter(l=>l.units_per_case!==items.get(l.item_id)!.units_per_case);
-  return {items,visible,selected,stale};
+  const groups=supplierGroups(data,items,selected);
+  const totals=selected.length&&!stale.length ? orderTotals(groups,items,data.tax_rate) : null;
+  return {items,visible,selected,stale,groups,totals};
 }
 export type ShoppingList=ReturnType<typeof shoppingList>;
 

@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { ArrowUpRight, Boxes, ClipboardPlus, PackageMinus, Pencil, Plus, Printer, Trash2 } from "lucide-react";
-import { type Item, type ItemInput, type Line, supplierName, type Supplier, type State, targetUnits, stockPlan, quantity, UNIT_NAMES } from "../lib/domain.ts";
+import { type Item, type ItemInput, type Price, type Line, supplierName, type Supplier, type State, targetUnits, stockPlan, quantity, UNIT_NAMES } from "../lib/domain.ts";
 import { type Props, Heading, Empty, Modal, Buttons, NumberBox, matches, names, Confirm, amount, QuantityDialog, itemMatcher } from "./ui";
 import { BulkWithdraw } from "./bulk-withdraw";
+import { parsePrice, yen } from "../lib/pricing.ts";
 
 function SupplierEditor({busy,data,save,cancel,supplier,done}:Props & {
   cancel:()=>void; supplier?:Supplier; done?:(s:State,id:number)=>void;
@@ -41,6 +42,28 @@ export function Suppliers(props:Props & {onFilter:(s:string)=>void;setup?:boolea
   </div>;
 }
 
+function TaxSetting({data,save,busy}:Pick<Props,"data"|"save"|"busy">) {
+  const [edit,setEdit]=useState<{rate:number;rev:number}|null>(null);
+  return <section className="panel tax-setting">
+    <div><strong>共通税率　{data.tax_rate}%</strong><div className="sub">全発注元の税抜単価に適用</div></div>
+    <button className="secondary" aria-label="共通税率を変更" onClick={()=>setEdit({rate:data.tax_rate,rev:data.revision})} disabled={busy}>
+      <Pencil size={15}/>変更
+    </button>
+    {edit&&<Modal title="共通税率を変更" locked={busy} onClose={()=>setEdit(null)}>
+      <form onSubmit={async e=>{
+        e.preventDefault();
+        if(await save({action:"taxRate",rate:edit.rate},"共通税率を変更しました。",edit.rev))setEdit(null);
+      }}>
+        <label className="field">消費税率（%）
+          <NumberBox label="消費税率" min={0} max={100} value={edit.rate} onChange={rate=>setEdit({...edit,rate})}/>
+        </label>
+        <p className="fine tax-detail">全品目に共通です。税抜の単価にだけ税を加え、税込の単価はそのまま使います。発注リストの金額も変わります。</p>
+        <Buttons cancel={()=>setEdit(null)} busy={busy}><button className="primary" disabled={busy}>保存する</button></Buttons>
+      </form>
+    </Modal>}
+  </section>;
+}
+
 function StockPreview({value:v,current,line}:{value:ItemInput;current:number;line?:Line}){
   const {unit_name:unit,units_per_case:per,reorder_line_units:threshold}=v;
   const target=targetUnits(v);
@@ -66,6 +89,11 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
   const [rev,setRev]=useState(data.revision);
   const [adding,setAdding]=useState(false);
   const [initial,setInitial]=useState(0);
+  const [rawPrice,setRawPrice]=useState(item?.price?.yen.toString()??"");
+  const [basis,setBasis]=useState<Price["basis"]>(item?.price?.basis??"case");
+  const [tax,setTax]=useState<Price["tax"]>(item?.price?.tax??"included");
+  const price=parsePrice(rawPrice);
+  const invalidPrice=Number.isNaN(price);
   const [v,set]=useState<ItemInput>(()=>({
     name:item?.name??"",kind:item?.kind??"warehouse",unit_name:item?.unit_name??"個",units_per_case:item?.units_per_case??1,
     fixed_order_cases:item?.fixed_order_cases??1,reorder_line_units:item?.reorder_line_units||1,lead_days:item?.lead_days??2,
@@ -81,9 +109,10 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
   return <Modal title={item?"品目を編集":"品目を追加"} onClose={close} locked={busy} wide>
     <form onSubmit={async e=>{
       e.preventDefault();
-      if(adding)return;
+      if(adding||invalidPrice)return;
       const details=warehouse?{...v,target_units:targetUnits(v),fixed_order_cases:item?.fixed_order_cases??1}:
         {...v,reorder_line_units:0,target_units:0};
+      details.price=price===null?null:{yen:price,basis,tax};
       const next=await save({action:"item",id:item?.id,details,stock:warehouse&&!item?initial:undefined},item?"品目を変更しました。":"品目を追加しました。",rev);
       if(next){onDone(v.supplier_id);close()}
     }}>
@@ -117,10 +146,31 @@ function ItemEditor({item,close,onDone,...props}:Props & {item?:Item;close:()=>v
             <label className="field">初期在庫（バラ）<NumberBox label="初期在庫" value={initial} onChange={setInitial}/></label>}
         </>:<label className="field">毎回の発注ケース数<NumberBox label="毎回の発注ケース数" value={v.fixed_order_cases} min={1} max={10000} onChange={n=>put({fixed_order_cases:n})}/></label>}
         <label className="field">到着までの日数<NumberBox label="到着までの日数" value={v.lead_days} max={365} onChange={n=>put({lead_days:n})}/></label>
+        <section className="price-fields full grid2" aria-label="仕入れ価格">
+          <label className="field full">単価（円・任意）
+            <input type="text" inputMode="numeric" aria-label="単価（円）" autoComplete="off" placeholder="未設定"
+              value={rawPrice} aria-invalid={invalidPrice} aria-describedby="price-hint" onChange={e=>setRawPrice(e.target.value)}/>
+          </label>
+          <label className="field">価格単位
+            <select value={basis} onChange={e=>setBasis(e.target.value as Price["basis"])}>
+              <option value="case">ケース単価</option><option value="unit">バラ単価</option>
+            </select>
+          </label>
+          <label className="field">税区分
+            <select value={tax} onChange={e=>setTax(e.target.value as Price["tax"])}>
+              <option value="included">税込</option><option value="excluded">税抜</option>
+            </select>
+          </label>
+          <p id="price-hint" className={"full fine"+(invalidPrice?" danger-text":"")} aria-live="polite">
+            {invalidPrice?"単価は0以上の整数で入力してください。":price===null?
+              "空欄でも発注できます。金額の合計には含まれません。":
+              (basis==="case"?"1ケース":"バラ1"+v.unit_name)+"あたり "+yen(price)+(tax==="included"?"（税込）":"（税抜・共通税率"+data.tax_rate+"%）")}
+          </p>
+        </section>
         {warehouse&&<StockPreview value={v} current={current} line={line}/>}
         <p className="fine full">自分で注文するときもメールで依頼するときも、0日なら当日、2日なら注文の2日後が到着目安です。</p>
       </div>
-      <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy||adding||!v.name.trim()||(warehouse&&targetUnits(v)<v.reorder_line_units)}>保存する</button></Buttons>
+      <Buttons cancel={close} busy={busy}><button className="primary" disabled={busy||adding||invalidPrice||!v.name.trim()||(warehouse&&targetUnits(v)<v.reorder_line_units)}>保存する</button></Buttons>
     </form>
     {adding&&<SupplierEditor {...props} cancel={()=>setAdding(false)} done={(s,id)=>{if(s.revision===rev+1){setRev(s.revision);put({supplier_id:id})}}}/>}
   </Modal>
@@ -137,6 +187,7 @@ export function Products(props:Props & {setup:boolean;openNew:boolean;onDismiss:
   const close=()=>setFocus(null);
   const isWithdraw=focus?.action==="withdraw";
   return <>
+    {setup&&<TaxSetting data={data} save={save} busy={busy}/>}
     <section className="panel">
       <Heading title={setup?"登録品目":"倉庫在庫"} count={list.length}>
         {setup?<button className="primary" onClick={()=>setEdit("new")}><Plus size={17}/>品目を追加</button>:
@@ -152,6 +203,8 @@ export function Products(props:Props & {setup:boolean;openNew:boolean;onDismiss:
           <span className="row-icon"><Boxes size={19}/></span>
           <div className="grow"><strong>{i.name}</strong><div className="sub">{supplierName(data,i.supplier_id)}{setup&&(i.kind==="store"?" ・ 店舗のみ":" ・ 倉庫管理")}</div>
             {i.kind==="warehouse"&&<div className="sub stock-goal"><b>目標 {targetUnits(i)}{i.unit_name}</b> · 基準 {i.reorder_line_units}{i.unit_name}未満</div>}
+            {setup&&<div className="sub price-info">{i.price?
+              (i.price.basis==="case"?"ケース単価":"バラ単価")+" "+yen(i.price.yen)+(i.price.tax==="included"?"（税込）":"（税抜）"):"単価未設定"}</div>}
             {setup&&<div className="sub">1ケース {i.units_per_case}{i.unit_name}{i.kind==="store"&&" · 毎回 "+i.fixed_order_cases+"ケース"} · 到着目安 {i.lead_days?i.lead_days+"日後":"当日"}</div>}
           </div>
           {!setup&&<div className="balance"><strong>{amount(i)}</strong><div className="sub">{i.warehouse_units}{i.unit_name} {tracked?<span className="tag">{tracked.status==="sent"?"到着待ち":"リスト追加済"}</span>:low?<span className="tag amber">候補</span>:null}</div></div>}

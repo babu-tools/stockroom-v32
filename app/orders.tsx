@@ -6,6 +6,7 @@ import {arrivalGroups,orderMessage,supplierGroups,type ShoppingList} from "../li
 import {forgetInput, readInput, rememberInput} from "../lib/pending-input.ts";
 import {CheckField, type Props, Modal, Heading, Buttons, Confirm, Empty, matches, amount, names, QuantityDialog, itemMatcher, shortDate} from "./ui";
 import {ManualAdd} from "./manual-add";
+import {amountText,missingText,totalLabel} from "../lib/pricing.ts";
 
 export function DatePicker({value,change,disabled=false,revision}:{value:Schedule;change:(s:Schedule)=>void;disabled?:boolean;revision?:number}) {
   const [cached]=useState(()=>{
@@ -104,7 +105,25 @@ function Address({data,save,busy,close}:Props & {close:()=>void}){
   </Modal>
 }
 
-type Review={state:State; lines:Line[]; channel:"mail"|"self"; schedule:Schedule};
+function OrderAmounts({totals}:{totals:ShoppingList["totals"]}){
+  if(!totals)return null;
+  const {suppliers,total,rate}=totals;
+  return <section className="order-amounts" aria-label="発注金額" aria-live="polite">
+    <div className="cost-heading"><strong>発注元別の合計（税込）</strong><span>共通税率 {rate}%</span></div>
+    {Array.from(suppliers,([id,{name,amount}])=>
+      <div className="cost-row" key={String(id)}>
+        <span>{name}{amount.missing>0&&<small>{missingText(amount)}</small>}</span>
+        <b>{amountText(amount)}</b>
+      </div>)}
+    <div className="cost-row cost-total">
+      <span>{totalLabel(total)}{total.missing>0&&<small>{missingText(total)}</small>}</span>
+      <b>{amountText(total)}</b>
+    </div>
+    {total.missing>0&&<p>未設定の品目は金額に含みません。単価は「品目設定」で登録できます。</p>}
+  </section>;
+}
+
+type Review={state:State; lines:Line[]; totals:ShoppingList["totals"]; channel:"mail"|"self"; schedule:Schedule};
 function ReviewOrder({review,save,busy,close,done}: Props & {review:Review;close:()=>void;done:()=>void}){
   const {state,lines,channel,schedule}=review;
   const [opened,setOpened]=useState(false);
@@ -120,6 +139,7 @@ function ReviewOrder({review,save,busy,close,done}: Props & {review:Review;close
   };
   return <Modal title={self?"注文した内容を確認":"発注依頼を確認"} onClose={close} locked={busy} wide
     detail={self?"イオンなどで実際に注文した品目を記録します。この操作で購入や決済は行いません。":"送信先　"+state.recipient}>
+    <OrderAmounts totals={review.totals}/>
     {self?<>{groups.map(([date,rows])=><div key={date}>
         <div className="group-title">
           <div className="inline wrap"><span>{schedule.date?"配達予定":"到着目安"}　{shortDate(date)}</span>
@@ -179,7 +199,7 @@ export function Orders(props:Props & {list:ShoppingList;print:()=>void}){
   const blocked=busy || !selected.length || stale.length>0;
   function confirm(channel:Review["channel"]){
     if (channel==="mail" && !data.recipient) {setAddress(true);return}
-    setReview({state:data,lines:selected,channel,schedule});
+    setReview({state:data,lines:selected,totals:props.list.totals,channel,schedule});
   }
   async function add(ids:number[],onlyCandidates:boolean) {
     if(await save({action:"add",ids,onlyCandidates},onlyCandidates?ids.length+"品目を発注リストに追加しました。":undefined)){
@@ -198,12 +218,13 @@ export function Orders(props:Props & {list:ShoppingList;print:()=>void}){
       </Heading>
       {visible.length===0?<Empty>発注候補や手動追加から、買う品目を選んでください。</Empty>:
        <>
+        <OrderAmounts totals={props.list.totals}/>
         <div className="panel-search inline">
           <input type="search" aria-label="発注リストを検索" placeholder="追加済みを絞り込む" value={q} onChange={e=>setQ(e.target.value)}/>
           {!!matching.length&&<button className="link" disabled={busy}
             onClick={()=>save({action:"select",ids:matching.map(l=>l.id),selected:!all})}>{q?"表示中を":"すべて"}{all?"解除":"選択"}</button>}
         </div>
-        {hidden>0&&<p className="warning padded">印刷と注文には、検索で隠れたチェック済みの{hidden}品目も含みます。<button className="link" onClick={()=>setQ("")}>全件表示</button></p>}
+        {hidden>0&&<p className="warning padded">金額・印刷・注文には、検索で隠れたチェック済みの{hidden}品目も含みます。<button className="link" onClick={()=>setQ("")}>全件表示</button></p>}
         {!matching.length&&<Empty>検索に一致する品目がありません。</Empty>}
         {groups.map(({id,name,rows:lines})=>
           <div key={String(id)}>

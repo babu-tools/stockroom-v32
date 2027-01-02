@@ -57,7 +57,9 @@ test("発注元の絞り込みを反映し、文字検索で隠れていても�
   assert.deepEqual(groups.map(g=>[g.id,g.rows.map(l=>l.item_id)]),[[1,[5,3]]]);
   const page=markup(data,"1");
   assert.ok(page.includes("商品甲")&&page.includes("商品丙"));
-  assert.doesNotMatch(page,/発注先B|未設定|商品乙/);
+  assert.doesNotMatch(page,/発注先B|発注元未設定|未設定の商品|商品乙/);
+  assert.match(page,/金額未設定 2品目/);
+  assert.equal(count(page,/<table /g),1);
   assert.equal(count(markup(data,"none"),/class="shopping-box"/g),1);
   assert.doesNotMatch(markup(data,"none"),/商品甲|商品乙|商品丙|対象外の商品/);
 });
@@ -214,4 +216,25 @@ test("多数の発注元で改ページを繰り返しても品目の抜け・�
     }
     assert.equal(from,groups[i].length);
   }
+});
+
+test("買い物の印刷に発注元別の税込合計と総額を載せ、品目行と倉庫表には金額を載せない",()=>{
+  const s=run({action:"supplier",name:"イオン"},{action:"supplier",name:"別店舗"},
+    item("商品一",0,{supplier_id:1,price:{yen:1200,basis:"case",tax:"excluded"}}),
+    item("商品二",0,{supplier_id:1,price:{yen:150,basis:"unit",tax:"included"}}),
+    item("商品三",0,{supplier_id:2,price:{yen:400,basis:"unit",tax:"included"}}),
+    add(3,4,5),{action:"taxRate",rate:8});
+  const html=markup(s);
+  assert.match(html,/共通税率 8%/);
+  assert.match(html,/発注総額（税込） <b>6,796円/);
+  assert.match(html,/イオン<span>全2品目[^]*?発注元合計（税込） <b>2,796円/);
+  assert.match(html,/別店舗<span>全1品目[^]*?発注元合計（税込） <b>4,000円/);
+  assert.equal(count(html,/円/g),3);
+  for(const [body] of html.matchAll(/<tbody>.*?<\/tbody>/g))assert.doesNotMatch(body,/円|単価|税抜/);
+  assert.doesNotMatch(printStock(s),/円|共通税率|発注総額/);
+  assert.doesNotMatch(markup(s,"1"),/6,796円|4,000円|別店舗/);
+  const partial=step(s,{...item("商品一",0,{supplier_id:1,price:null}),id:3});
+  assert.match(markup(partial),/金額未設定 1品目[^]*?設定分の合計（税込） <b>5,500円/);
+  assert.doesNotMatch(markup(partial),/発注総額/);
+  assert.doesNotMatch(markup(run(item(),add(1))),/0円/);
 });

@@ -1,6 +1,6 @@
 import {
   type State, type HandoffNote, type Item, type Line, type ItemInput, type Schedule, type Movement,
-  type OrderEvent, CONFLICT, arrivalDate, ensure, checked, prune, itemInput, emailSchema,
+  type OrderEvent, CONFLICT, arrivalDate, ensure, checked, prune, itemInput, emailSchema, taxRateSchema,
   scheduleSchema, validWindow, noSchedule, supplierName, jstDate, candidates, remaining,
   suggestedCases, targetUnits, MAX_ORDER_CASES, UNIT_NAMES
 } from "./domain.ts";
@@ -12,6 +12,7 @@ export type Action =
   | {action:"note";id?:number;kind:HandoffNote["kind"];body:string}
   | {action:"finishNote"|"restoreNote";id:number}
   | {action:"supplier";id?:number;name:string}
+  | {action:"taxRate";rate:number}
   | {action:"recipient";email:string}
   | {action:"item";id?:number;details:ItemInput;stock?:number}
   | {action:"archive";id:number}
@@ -69,7 +70,7 @@ function log(s:State,l:Line,kind:Item["kind"],type:OrderEvent["event_type"],qty:
 }
 function saveItem(s:State, a:Extract<Action,{action:"item"}>, stamp:string) {
   const parsed=itemInput.safeParse(a.details);
-  ensure(parsed.success,"品目名、単位、入数、発注数、日数を確認してください。");
+  ensure(parsed.success,"品目名、単位、入数、発注数、日数、単価を確認してください。");
   const v=parsed.data;
   ensure(v.supplier_id===null || s.suppliers.some(t=>t.id===v.supplier_id),"発注元を選び直してください。");
   const sameProduct=(i:Item)=>i.active && i.supplier_id===v.supplier_id && i.kind===v.kind &&
@@ -262,6 +263,10 @@ export function transition(current:State,a:Action,expected:number,now=Date.now()
       }
       break;
     }
+    case "taxRate":
+      ensure(taxRateSchema.safeParse(a.rate).success,"共通税率は0〜100の整数で入力してください。");
+      s.tax_rate=a.rate;
+      break;
     case "recipient":
       ensure(emailSchema.safeParse(a.email).success,"メールアドレスを確認してください。");
       s.recipient=a.email.trim();
