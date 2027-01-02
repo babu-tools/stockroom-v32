@@ -54,7 +54,7 @@ function ReceiptReview({group,revision,close,busy,save}:Props&{group:Delivery;re
           <div className="grow"><strong>{l.item_name}</strong>
             {group.label!==l.supplier_name&&<div className="sub">{l.supplier_name}</div>}
             <div className="sub">未着 {lineQty(l,left)}　{l.received_units>0&&"受取済み "+lineQty(l,l.received_units)}</div></div>
-          {v.hold?<span className="tag">保留</span>:<button className="link" onClick={()=>put(l.id,{adjust:!v.adjust,cancel:false,...split(left,l.units_per_case)})}>{v.adjust?"残りを全数受取":"欠品・数量変更"}</button>}
+          {v.hold?<span className="tag">保留</span>:<button className="link" onClick={()=>put(l.id,{adjust:!v.adjust,cancel:!v.adjust,...split(left,l.units_per_case)})}>{v.adjust?"残りを全数受取":"欠品・数量変更"}</button>}
         </div>
         {v.adjust&&!v.hold&&<>
           <div className="pair"><span className="sub">届いた数量 ・ 1ケース {l.units_per_case}{unit}</span><button className="link danger-text" onClick={()=>put(l.id,{cases:0,loose:0,cancel:true})}>全数欠品</button></div>
